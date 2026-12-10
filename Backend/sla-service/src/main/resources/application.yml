@@ -1,0 +1,58 @@
+server:
+  port: 8086
+  # derrière la Gateway : utiliser les en-têtes X-Forwarded-* (liens Swagger corrects)
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: sla-service
+  # Configuration servie par le Config Server s'il tourne ; le service démarre aussi sans lui.
+  config:
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  datasource:
+    url: ${PG_URL:jdbc:postgresql://localhost:5432/cityfix_sla}
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:cityfix}
+    password: ${RABBIT_PASS:cityfix}
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # localhost sur un PC, IP du PC en Eureka partagé (Wi-Fi / Tailscale), nom du conteneur dans Docker
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    status-page-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/actuator/health
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,117 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  cloud:
+    gateway:
+      # 1) Routes métier : le client appelle /api/..., la Gateway choisit le service.
+      #    lb://nom = adresse demandée à Eureka + répartition de charge entre les instances.
+      routes:
+        - id: report-service
+          uri: lb://report-service
+          predicates: ["Path=/api/reports/**"]
+        - id: intervention-service
+          uri: lb://intervention-service
+          predicates: ["Path=/api/interventions/**"]
+        - id: department-service
+          uri: lb://department-service
+          predicates: ["Path=/api/departments/**,/api/agents/**"]
+        - id: engagement-service
+          uri: lb://engagement-service
+          predicates: ["Path=/api/votes/**,/api/comments/**,/api/feedbacks/**,/api/engagement/**"]
+        - id: sla-service
+          uri: lb://sla-service
+          predicates: ["Path=/api/sla/**,/api/alerts/**"]
+        - id: ai-classification-service
+          uri: lb://ai-classification-service
+          predicates: ["Path=/api/ai/**"]
+      # 2) Route automatique par nom de service : /report-service/api/v1/hello → report-service /api/v1/hello
+      #    (utile pour les tests et pour regrouper la documentation Swagger)
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      # Filtres appliqués à toutes les routes
+      default-filters:
+        - name: CircuitBreaker
+          args:
+            name: gateway
+            fallbackUri: forward:/fallback
+        - AddResponseHeader=X-Gateway, cityfix-api-gateway
+      # CORS : l'application Angular (port 4200) peut appeler la Gateway
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins: ["http://localhost:4200"]
+            allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowed-headers: ["*"]
+            exposed-headers: [Location]
+            allow-credentials: true
+
+# Un service trop lent (> 5 s) ou arrêté → /fallback (503) au lieu d'une erreur brute
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 5s
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    status-page-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/actuator/health
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,gateway
+  endpoint:
+    gateway:
+      access: read-only
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# Swagger regroupé : un menu déroulant pour choisir le service (documentation lue à travers la Gateway)
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Signalement (report-service)
+        url: /report-service/api-docs
+      - name: Intervention (intervention-service)
+        url: /intervention-service/v3/api-docs
+      - name: Département & Agent (department-service)
+        url: /department-service/v3/api-docs
+      - name: Engagement citoyen (engagement-service)
+        url: /engagement-service/v3/api-docs
+      - name: SLA & Escalade (sla-service)
+        url: /sla-service/v3/api-docs
+      - name: Classification IA (ai-classification-service)
+        url: /ai-classification-service/openapi.json

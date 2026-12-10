@@ -3,7 +3,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics,circuitbreakers
 
 resilience4j:
   circuitbreaker:

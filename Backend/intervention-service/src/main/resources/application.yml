@@ -1,5 +1,7 @@
 server:
   port: 8083
+  # derrière la Gateway : utiliser les en-têtes X-Forwarded-* (liens Swagger corrects)
+  forward-headers-strategy: framework
 
 spring:
   application:
