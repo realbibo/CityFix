@@ -4,23 +4,57 @@ server:
 spring:
   application:
     name: report-service
+  # Configuration servie par le Config Server s'il tourne ; le service démarre aussi sans lui.
   config:
     import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
-data:
-  mongodb:
-    uri: ${MONGO_URI:mongodb://localhost:27017/cityfix_reports}
-rabbitmq:
-  host: ${RABBIT_HOST:localhost}
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/cityfix_reports}
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:cityfix}
+    password: ${RABBIT_PASS:cityfix}
 
 eureka:
   client:
+    enabled: ${EUREKA_ENABLED:true}
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
   instance:
-    prefer-ip-address: true
+    # Adresse utilisée par les autres services pour joindre celui-ci
+    # (localhost sur un PC, IP Tailscale en Eureka partagé, nom du conteneur dans Docker).
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    # Développement : heartbeat toutes les 10 s, retiré après 30 s sans heartbeat.
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    # Un clic sur l'instance dans le tableau de bord Eureka ouvre Swagger.
+    status-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://localhost:${server.port}}/actuator/health
+    home-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    # Lu par Prometheus (eureka_sd_configs) : métriques sur /actuator/prometheus.
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
