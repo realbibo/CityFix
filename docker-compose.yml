@@ -102,6 +102,9 @@ services:
       MONGO_URI: mongodb://mongo:27017/cityfix
       MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_departments?createDatabaseIfNotExist=true
       MAIL_HOST: mailhog
+      # tokens émis pour localhost:8180 ; clés lues dans le réseau Docker
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/cityfix
+      KEYCLOAK_JWKS: http://keycloak:8080/realms/cityfix/protocol/openid-connect/certs
     depends_on: [config-server]
 
   report-service:

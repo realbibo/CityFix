@@ -4,12 +4,18 @@ server:
 spring:
   application:
     name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak : la Gateway télécharge les clés publiques du realm et vérifie la signature de chaque JWT
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/cityfix}
+          # Dans Docker, les clés sont lues sur keycloak:8080, mais l'émetteur reste localhost:8180 (celui des tokens)
+          jwk-set-uri: ${KEYCLOAK_JWKS:${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/certs}
   config:
     import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
   cloud:
     gateway:
-      # 1) Routes métier : le client appelle /api/..., la Gateway choisit le service.
-      #    lb://nom = adresse demandée à Eureka + répartition de charge entre les instances.
       routes:
         - id: report-service
           uri: lb://report-service
@@ -102,6 +108,10 @@ springdoc:
     enabled: true
   swagger-ui:
     path: /swagger-ui.html
+    # bouton « Authorize » : connexion Keycloak (client public cityfix-swagger)
+    oauth:
+      client-id: cityfix-swagger
+    persist-authorization: true
     urls:
       - name: Signalement (report-service)
         url: /report-service/api-docs

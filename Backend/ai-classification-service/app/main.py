@@ -48,6 +48,26 @@ app = FastAPI(title="CityFix · Service Classification IA", version="0.1.0", lif
               description="Détecte la catégorie et la priorité d'un signalement. "
                           "Écoute report.created et publie report.classified.")
 
+KEYCLOAK_ISSUER = os.getenv("KEYCLOAK_ISSUER", "http://localhost:8180/realms/cityfix")
+
+
+def _openapi_with_keycloak():
+    """Bouton « Authorize » de Swagger : token Keycloak, vérifié par l'API Gateway."""
+    if app.openapi_schema:
+        return app.openapi_schema
+    from fastapi.openapi.utils import get_openapi
+    schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
+    schema.setdefault("components", {})["securitySchemes"] = {"keycloak": {
+        "type": "oauth2",
+        "description": "Comptes de test : citizen / citizen123, agent / agent123, admin / admin123",
+        "flows": {"password": {"tokenUrl": f"{KEYCLOAK_ISSUER}/protocol/openid-connect/token", "scopes": {}}}}}
+    schema["security"] = [{"keycloak": []}]
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _openapi_with_keycloak
+
 
 class ClassifyRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120, examples=["Lampadaire éteint"])
