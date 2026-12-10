@@ -106,6 +106,30 @@ Tous les services s'enregistrent dans Eureka (http://localhost:8761). Chaque ser
 
 Pour tout lancer dans Docker (après `mvn package` dans chaque projet Spring) : `docker compose --profile apps up -d --build`.
 
+### Raccourcis Windows (eureka-server + report-service)
+
+`eureka-server` et `report-service` contiennent le Maven Wrapper : Maven n'a pas besoin d'être installé (`.mvnw.cmd spring-boot:run`).
+
+| Commande (à la racine) | Effet |
+|---|---|
+| `.start.ps1` | Docker (MongoDB, RabbitMQ, Keycloak, Prometheus, Grafana) + Eureka + Signalement, chacun dans sa fenêtre |
+| `.start.ps1 -NoDocker` | Seulement Eureka + Signalement |
+| `.stop.ps1` | Tout arrêter |
+| `.help.ps1` | Liste de toutes les commandes utiles |
+
+| Outil | URL | Identifiants |
+|---|---|---|
+| Keycloak (realm `cityfix` importé) | http://localhost:8180 | admin / admin |
+| RabbitMQ (exchange et files créés) | http://localhost:15672 | cityfix / cityfix |
+| Grafana (tableau de bord CityFix) | http://localhost:3000 | admin / admin |
+| Prometheus | http://localhost:9090/targets | — |
+
+Détails : [docker/keycloak](docker/keycloak/README.md), [docker/rabbitmq](docker/rabbitmq/README.md), [docker/grafana](docker/grafana/README.md).
+
+### Eureka partagé entre plusieurs PC
+
+Pour que toute l'équipe utilise un seul Eureka sans être sur le même réseau (Tailscale) : [Documentation/JOIN_SHARED_EUREKA.md](Documentation/JOIN_SHARED_EUREKA.md).
+
 ## Gestion de projet
 
 - Tableau des tâches : *lien Jira / GitHub Projects à ajouter*
