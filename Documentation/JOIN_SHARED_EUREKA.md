@@ -11,6 +11,26 @@
 
 ---
 
+## ⚡ Same Wi-Fi as Youssef? Use this shortcut (no Tailscale)
+
+When everyone is connected to the **same Wi-Fi / hotspot** as Youssef, skip section 2 (Tailscale) and use his Wi-Fi IP instead of `100.76.182.112` everywhere in this guide.
+
+| What | Value (same Wi-Fi) |
+|---|---|
+| Youssef's Wi-Fi IP | **`172.20.10.2`** (it can change when the hotspot restarts: Youssef checks with `ipconfig`, line "Wi-Fi → IPv4") |
+| Eureka dashboard | http://172.20.10.2:8761 |
+| `EUREKA_URL` for your service | `http://172.20.10.2:8761/eureka` |
+| RabbitMQ (if your service uses events) | host `172.20.10.2`, port 5672, user `cityfix` / `cityfix` |
+| Your own IP (`<MY_IP>`) | your Wi-Fi IPv4 from `ipconfig` (e.g. `172.20.10.5`) |
+
+Start your service (example: Bechir, department-service on 8082, Wi-Fi IP 172.20.10.5):
+
+```powershell
+cd Backenddepartment-service; $env:EUREKA_URL="http://172.20.10.2:8761/eureka"; $env:RABBIT_HOST="172.20.10.2"; $env:EUREKA_INSTANCE_HOSTNAME="172.20.10.5"; $env:PUBLIC_URL="http://172.20.10.5:8082"; .mvnw.cmd spring-boot:run
+```
+
+Then open http://172.20.10.2:8761: your service must be **UP**, and its link must open your Swagger. Section 3 (open your port in the firewall) still applies.
+
 ## 0. The big picture
 
 ```

@@ -58,6 +58,8 @@ Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou u
 
 Le détail de la conception (acteurs, découpage, données, interactions, API REST) se trouve dans [Documentation/CityFix_Dossier.md](Documentation/CityFix_Dossier.md).
 
+La communication synchrone (Intervention → Signalement, OpenFeign + Resilience4j) et asynchrone (Signalement → IA → Signalement, RabbitMQ) est expliquée et testée dans [Documentation/COMMUNICATION.md](Documentation/COMMUNICATION.md).
+
 Le backlog (une liste de tâches par microservice, par séance) se trouve dans [Documentation/BACKLOG.md](Documentation/BACKLOG.md). `scripts/create-backlog.ps1` en crée les issues GitHub et le tableau GitHub Projects.
 
 ## Structure du dépôt
