@@ -143,13 +143,13 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka
     depends_on: [eureka-server]
 
-  notification-service:
+  sla-service:
     profiles: [apps]
-    build: ./Backend/notification-service
+    build: ./Backend/sla-service
     environment:
       <<: *svc-env
-      MONGO_URI: mongodb://mongo:27017/cityfix_notifications
-    depends_on: [config-server, mongo, rabbitmq]
+      PG_URL: jdbc:postgresql://postgres:5432/cityfix_sla
+    depends_on: [config-server, postgres, rabbitmq]
 
 volumes:
   grafana-data:

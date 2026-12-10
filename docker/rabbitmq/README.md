@@ -13,10 +13,11 @@ Interface : http://localhost:15672 (cityfix / cityfix)
 | Clé de routage | Publiée par | Files liées |
 |---|---|---|
 | `report.created` | report-service | `ai-classification-service.events` |
-| `report.classified` | ai-classification-service | `report-service.events`, `intervention-service.events`, `notification-service.events` |
-| `intervention.status-changed` | intervention-service | `report-service.events`, `department-service.events`, `notification-service.events` |
-| `intervention.completed` | intervention-service | `engagement-service.events`, `notification-service.events` |
+| `report.classified` | ai-classification-service | `report-service.events`, `intervention-service.events`, `sla-service.events` |
+| `intervention.status-changed` | intervention-service | `report-service.events`, `department-service.events`, `sla-service.events` |
+| `intervention.completed` | intervention-service | `engagement-service.events`, `sla-service.events` |
 | `engagement.priority-boosted` | engagement-service | `report-service.events` |
+| `sla.breached` | sla-service | `report-service.events` |
 
 Configuration côté service Spring :
 

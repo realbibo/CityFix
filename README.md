@@ -8,7 +8,7 @@
 
 Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou un dépôt sauvage appelle la mairie. Le problème est noté sur papier, transmis au mauvais service, et le citoyen n'a jamais de retour.
 
-**CityFix** boucle le cycle : le citoyen envoie une photo géolocalisée, une IA classe le problème et l'oriente vers le bon département, un agent est affecté, le citoyen est notifié à chaque étape puis note la réparation.
+**CityFix** boucle le cycle : le citoyen envoie une photo géolocalisée, une IA classe le problème et l'oriente vers le bon département, un agent est affecté, un délai SLA surveille chaque problème (alerte et escalade en cas de retard) et le citoyen note la réparation.
 
 **Acteurs :** Citoyen · Agent municipal · Administrateur (mairie)
 
@@ -20,7 +20,8 @@ Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou u
 | Bechir Hammoudi | `department-service` (Département & Agent) · `config-server` | MySQL |
 | Oussema Seghir | `intervention-service` (Intervention) · `api-gateway` | PostgreSQL |
 | Ahmed Rajhi | `engagement-service` (Engagement citoyen) · `Frontend/cityfix-web` | PostgreSQL |
-| Rayen Sabri | `ai-classification-service` (MS5, technologie avancée : Python FastAPI + IA) · `notification-service` | MongoDB |
+| Rayen Sabri | `sla-service` (SLA & Escalade) | PostgreSQL |
+| **Toute l'équipe** | `ai-classification-service` (MS5 partagé, technologie avancée : Python FastAPI + IA) | MongoDB |
 
 ## Architecture
 
@@ -38,7 +39,7 @@ Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou u
 | intervention-service | Spring Boot 3 + PostgreSQL + OpenFeign + Resilience4j | 8083 |
 | engagement-service | Spring Boot 3 + PostgreSQL + OpenFeign + Resilience4j | 8084 |
 | ai-classification-service | Python FastAPI + MongoDB | 8085 |
-| notification-service | Spring Boot 3 + MongoDB + RabbitMQ | 8086 |
+| sla-service | Spring Boot 3 + PostgreSQL + RabbitMQ + tâche planifiée | 8086 |
 | RabbitMQ | exchange `cityfix.events` | 5672 / 15672 |
 
 **Communication :**
@@ -53,8 +54,11 @@ Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou u
   - `InterventionStatusChanged`
   - `InterventionCompleted`
   - `PriorityBoosted`
+  - `SlaBreached`
 
 Le détail de la conception (acteurs, découpage, données, interactions, API REST) se trouve dans [Documentation/CityFix_Dossier.md](Documentation/CityFix_Dossier.md).
+
+Le backlog (une liste de tâches par microservice, par séance) se trouve dans [Documentation/BACKLOG.md](Documentation/BACKLOG.md). `scripts/create-backlog.ps1` en crée les issues GitHub et le tableau GitHub Projects.
 
 ## Structure du dépôt
 

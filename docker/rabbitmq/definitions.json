@@ -96,7 +96,7 @@
       }
     },
     {
-      "name": "notification-service.events",
+      "name": "sla-service.events",
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
@@ -143,6 +143,14 @@
     {
       "source": "cityfix.events",
       "vhost": "/",
+      "destination": "report-service.events",
+      "destination_type": "queue",
+      "routing_key": "sla.breached",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
       "destination": "department-service.events",
       "destination_type": "queue",
       "routing_key": "intervention.status-changed",
@@ -175,7 +183,7 @@
     {
       "source": "cityfix.events",
       "vhost": "/",
-      "destination": "notification-service.events",
+      "destination": "sla-service.events",
       "destination_type": "queue",
       "routing_key": "report.classified",
       "arguments": {}
@@ -183,7 +191,7 @@
     {
       "source": "cityfix.events",
       "vhost": "/",
-      "destination": "notification-service.events",
+      "destination": "sla-service.events",
       "destination_type": "queue",
       "routing_key": "intervention.status-changed",
       "arguments": {}
@@ -191,7 +199,7 @@
     {
       "source": "cityfix.events",
       "vhost": "/",
-      "destination": "notification-service.events",
+      "destination": "sla-service.events",
       "destination_type": "queue",
       "routing_key": "intervention.completed",
       "arguments": {}

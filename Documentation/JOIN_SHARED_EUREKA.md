@@ -51,8 +51,8 @@
 | department-service | `Backend/department-service` | 8082 | Bechir Hammoudi |
 | intervention-service | `Backend/intervention-service` | 8083 | Oussema Seghir |
 | engagement-service | `Backend/engagement-service` | 8084 | Ahmed Rajhi |
-| ai-classification-service (Python) | `Backend/ai-classification-service` | 8085 | Rayen Sabri |
-| notification-service | `Backend/notification-service` | 8086 | Rayen Sabri |
+| ai-classification-service (Python) | `Backend/ai-classification-service` | 8085 | whole team (shared) |
+| sla-service | `Backend/sla-service` | 8086 | Rayen Sabri |
 
 **Use your own port from this table.** Two services on the same port won't work.
 
@@ -241,7 +241,7 @@ public class HelloController {
     }
 }
 ```
-Adapt the package and names to your service (`intervention`, `engagement`, `notification`...).
+Adapt the package and names to your service (`intervention`, `engagement`, `sla`...).
 
 Optional, a title for Swagger, on your application class:
 ```java
