@@ -1,6 +1,7 @@
 # Infrastructure CityFix.
 #   docker compose up -d                 -> bases de données, RabbitMQ, Keycloak, MailHog
 #   docker compose --profile apps up -d  -> + tous les microservices (après "mvn package" dans chaque projet)
+#   docker compose up -d mongo rabbitmq keycloak prometheus grafana   -> le minimum pour report-service lancé avec mvnw
 services:
   mysql:
     image: mysql:8.4
@@ -27,11 +28,18 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management
-    ports: ["5672:5672", "15672:15672"]
+    ports: ["5672:5672", "15672:15672"]   # UI : http://localhost:15672 (cityfix / cityfix)
+    volumes:
+      # exchange cityfix.events, une file par service, file de lettres mortes (voir docker/rabbitmq/README.md)
+      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./docker/rabbitmq/20-cityfix.conf:/etc/rabbitmq/conf.d/20-cityfix.conf:ro
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    command: start-dev
+    # importe le realm cityfix (rôles, clients, utilisateurs de test) : voir docker/keycloak/README.md
+    command: start-dev --import-realm
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
@@ -40,6 +48,32 @@ services:
   mailhog:
     image: mailhog/mailhog
     ports: ["1025:1025", "8025:8025"]
+
+  # ---------- monitoring (voir docker/grafana/README.md) ----------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-lifecycle
+    ports: ["9090:9090"]                  # http://localhost:9090/targets
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # services lancés avec mvnw sur le PC
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/cityfix-overview.json
+    ports: ["3000:3000"]                  # http://localhost:3000 (admin / admin)
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
 
   # ---------- microservices (profil "apps") ----------
   eureka-server:
@@ -63,6 +97,8 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka
       CONFIG_URL: http://config-server:8888
       RABBIT_HOST: rabbitmq
+      RABBIT_USER: cityfix
+      RABBIT_PASS: cityfix
       MONGO_URI: mongodb://mongo:27017/cityfix
       MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_departments?createDatabaseIfNotExist=true
       MAIL_HOST: mailhog
@@ -71,9 +107,11 @@ services:
   report-service:
     profiles: [apps]
     build: ./Backend/report-service
+    ports: ["8081:8081"]
     environment:
       <<: *svc-env
       MONGO_URI: mongodb://mongo:27017/cityfix_reports
+      EUREKA_INSTANCE_HOSTNAME: report-service
     depends_on: [config-server, mongo, rabbitmq]
 
   department-service:
@@ -114,6 +152,7 @@ services:
     depends_on: [config-server, mongo, rabbitmq]
 
 volumes:
+  grafana-data:
   mysql-data:
   postgres-data:
   mongo-data:

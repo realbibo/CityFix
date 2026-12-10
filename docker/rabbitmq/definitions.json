@@ -1,0 +1,208 @@
+{
+  "rabbit_version": "3.13.7",
+  "users": [
+    {
+      "name": "cityfix",
+      "password_hash": "2Yz1+56D3YWPizD+68ZoZRWh8fxR2+GiVnHpc4GF5N0WQxfM",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": [
+        "administrator"
+      ]
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "cityfix",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "cityfix.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "cityfix.dlx",
+      "vhost": "/",
+      "type": "fanout",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "report-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "department-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "intervention-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "engagement-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "ai-classification-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "notification-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "cityfix.dlx",
+        "x-queue-type": "classic"
+      }
+    },
+    {
+      "name": "cityfix.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "classic"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "report-service.events",
+      "destination_type": "queue",
+      "routing_key": "report.classified",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "report-service.events",
+      "destination_type": "queue",
+      "routing_key": "intervention.status-changed",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "report-service.events",
+      "destination_type": "queue",
+      "routing_key": "engagement.priority-boosted",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "department-service.events",
+      "destination_type": "queue",
+      "routing_key": "intervention.status-changed",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "intervention-service.events",
+      "destination_type": "queue",
+      "routing_key": "report.classified",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "engagement-service.events",
+      "destination_type": "queue",
+      "routing_key": "intervention.completed",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "ai-classification-service.events",
+      "destination_type": "queue",
+      "routing_key": "report.created",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "notification-service.events",
+      "destination_type": "queue",
+      "routing_key": "report.classified",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "notification-service.events",
+      "destination_type": "queue",
+      "routing_key": "intervention.status-changed",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.events",
+      "vhost": "/",
+      "destination": "notification-service.events",
+      "destination_type": "queue",
+      "routing_key": "intervention.completed",
+      "arguments": {}
+    },
+    {
+      "source": "cityfix.dlx",
+      "vhost": "/",
+      "destination": "cityfix.dlq",
+      "destination_type": "queue",
+      "routing_key": "",
+      "arguments": {}
+    }
+  ]
+}
