@@ -36,10 +36,11 @@ cityfix:
     enabled: ${SEED_ENABLED:true}
   messaging:
     # Désactivé par défaut : le service démarre sans RabbitMQ. EVENTS_ENABLED=true pour l'activer.
+    # Même topologie que docker/rabbitmq/definitions.json (abonnement : intervention.status-changed).
     enabled: ${EVENTS_ENABLED:false}
     exchange: cityfix.events
-    intervention-status-routing-key: intervention.status.changed
-    intervention-status-queue: department-service.intervention-status-changed
+    dead-letter-exchange: cityfix.dlx
+    queue: department-service.events
 
 eureka:
   client:

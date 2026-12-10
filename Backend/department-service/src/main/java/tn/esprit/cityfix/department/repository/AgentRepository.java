@@ -38,6 +38,8 @@ public interface AgentRepository extends JpaRepository<Agent, Long> {
 
     boolean existsByKeycloakId(String keycloakId);
 
+    Optional<Agent> findByKeycloakId(String keycloakId);
+
     boolean existsByDepartmentId(Long departmentId);
 
     boolean existsByZoneId(Long zoneId);

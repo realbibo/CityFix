@@ -1,7 +1,9 @@
 package tn.esprit.cityfix.department.messaging;
 
-import org.springframework.amqp.core.Binding;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Declarables;
+import org.springframework.amqp.core.FanoutExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
@@ -13,58 +15,36 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Abonnement à InterventionStatusChanged sur l'exchange topic cityfix.events.
- * Actif seulement avec cityfix.messaging.enabled=true (EVENTS_ENABLED=true), pour démarrer sans RabbitMQ.
- * Après 3 échecs, le message part dans la dead-letter queue (&lt;queue&gt;.dlq).
+ * Déclare la file de department-service et ses bindings, avec les mêmes arguments que
+ * docker/rabbitmq/definitions.json : la déclaration est idempotente, et le service fonctionne
+ * aussi avec un RabbitMQ vide. Un message en échec après les tentatives part dans cityfix.dlq.
+ * Actif seulement avec cityfix.messaging.enabled=true (EVENTS_ENABLED=true).
  */
 @Configuration
 @ConditionalOnProperty(name = "cityfix.messaging.enabled", havingValue = "true")
 public class MessagingConfig {
 
-    @Value("${cityfix.messaging.exchange}")
-    private String exchangeName;
-
-    @Value("${cityfix.messaging.intervention-status-queue}")
-    private String queueName;
-
-    @Value("${cityfix.messaging.intervention-status-routing-key}")
-    private String routingKey;
+    /** Clé de routage publiée par intervention-service. */
+    public static final String INTERVENTION_STATUS_CHANGED = "intervention.status-changed";
 
     @Bean
-    TopicExchange cityfixEventsExchange() {
-        return new TopicExchange(exchangeName, true, false);
+    MessageConverter jsonMessageConverter(ObjectMapper objectMapper) {
+        return new Jackson2JsonMessageConverter(objectMapper);
     }
 
     @Bean
-    TopicExchange deadLetterExchange() {
-        return new TopicExchange(exchangeName + ".dlx", true, false);
-    }
-
-    @Bean
-    Queue interventionStatusQueue() {
-        return QueueBuilder.durable(queueName)
-                .deadLetterExchange(exchangeName + ".dlx")
-                .deadLetterRoutingKey(queueName + ".dlq")
+    Declarables departmentTopology(@Value("${cityfix.messaging.exchange}") String exchange,
+                                   @Value("${cityfix.messaging.dead-letter-exchange}") String dlx,
+                                   @Value("${cityfix.messaging.queue}") String queueName) {
+        TopicExchange events = new TopicExchange(exchange, true, false);
+        FanoutExchange deadLetters = new FanoutExchange(dlx, true, false);
+        Queue dlq = QueueBuilder.durable("cityfix.dlq").withArgument("x-queue-type", "classic").build();
+        Queue queue = QueueBuilder.durable(queueName)
+                .withArgument("x-dead-letter-exchange", dlx)
+                .withArgument("x-queue-type", "classic")
                 .build();
-    }
-
-    @Bean
-    Queue interventionStatusDeadLetterQueue() {
-        return QueueBuilder.durable(queueName + ".dlq").build();
-    }
-
-    @Bean
-    Binding interventionStatusBinding() {
-        return BindingBuilder.bind(interventionStatusQueue()).to(cityfixEventsExchange()).with(routingKey);
-    }
-
-    @Bean
-    Binding interventionStatusDeadLetterBinding() {
-        return BindingBuilder.bind(interventionStatusDeadLetterQueue()).to(deadLetterExchange()).with(queueName + ".dlq");
-    }
-
-    @Bean
-    MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+        return new Declarables(events, deadLetters, dlq, queue,
+                BindingBuilder.bind(dlq).to(deadLetters),
+                BindingBuilder.bind(queue).to(events).with(INTERVENTION_STATUS_CHANGED));
     }
 }

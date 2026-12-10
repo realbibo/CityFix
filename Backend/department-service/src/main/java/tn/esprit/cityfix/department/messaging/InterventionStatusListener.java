@@ -16,7 +16,7 @@ public class InterventionStatusListener {
         this.agentService = agentService;
     }
 
-    @RabbitListener(queues = "${cityfix.messaging.intervention-status-queue}")
+    @RabbitListener(queues = "${cityfix.messaging.queue}")
     public void onInterventionStatusChanged(InterventionStatusChangedEvent event) {
         agentService.applyInterventionStatus(event);
     }

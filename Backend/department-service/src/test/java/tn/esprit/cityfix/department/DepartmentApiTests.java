@@ -114,21 +114,36 @@ class DepartmentApiTests {
         long sami = createAgent("kc-sami", "Sami Ben Ali", "LIGHTING", null);
         long amira = createAgent("kc-amira", "Amira Trabelsi", "LIGHTING", null);
 
-        agentService.applyInterventionStatus(event(sami, "PLANNED", "ASSIGNED"));
-        agentService.applyInterventionStatus(event(sami, "ASSIGNED", "IN_PROGRESS")); // reste active : pas de changement
-        mvc.perform(get("/api/agents/" + sami)).andExpect(jsonPath("$.activeJobs").value(1));
+        agentService.applyInterventionStatus(event("i-1", String.valueOf(sami), "PLANNED")); // pas encore affectée
+        agentService.applyInterventionStatus(event("i-1", String.valueOf(sami), "ASSIGNED"));
+        agentService.applyInterventionStatus(event("i-1", String.valueOf(sami), "ASSIGNED"));    // doublon : ignoré
+        agentService.applyInterventionStatus(event("i-1", String.valueOf(sami), "IN_PROGRESS")); // reste active
+        assertLoad(sami, 1);
 
         // Le moins chargé (Amira) passe en premier.
         mvc.perform(get("/api/agents/available").param("dept", "LIGHTING"))
                 .andExpect(jsonPath("$[0].id").value(amira));
 
-        agentService.applyInterventionStatus(event(sami, "IN_PROGRESS", "DONE"));
-        agentService.applyInterventionStatus(event(sami, "IN_PROGRESS", "DONE")); // jamais négatif
-        mvc.perform(get("/api/agents/" + sami)).andExpect(jsonPath("$.activeJobs").value(0));
+        // Réaffectation, agent désigné par son keycloakId : la charge passe de Sami à Amira.
+        agentService.applyInterventionStatus(event("i-1", "kc-amira", "IN_PROGRESS"));
+        assertLoad(sami, 0);
+        assertLoad(amira, 1);
+
+        // Agent inconnu : rien ne change.
+        agentService.applyInterventionStatus(event("i-2", "999", "ASSIGNED"));
+        assertLoad(sami, 0);
+
+        agentService.applyInterventionStatus(event("i-1", "kc-amira", "DONE"));
+        agentService.applyInterventionStatus(event("i-1", "kc-amira", "DONE")); // doublon : jamais négatif
+        assertLoad(amira, 0);
     }
 
-    private static InterventionStatusChangedEvent event(long agentId, String from, String to) {
-        return new InterventionStatusChangedEvent(1L, "r-1", agentId, "LIGHTING", from, to);
+    private void assertLoad(long agentId, int activeJobs) throws Exception {
+        mvc.perform(get("/api/agents/" + agentId)).andExpect(jsonPath("$.activeJobs").value(activeJobs));
+    }
+
+    private static InterventionStatusChangedEvent event(String interventionId, String agentId, String status) {
+        return new InterventionStatusChangedEvent(interventionId, "r-1", agentId, status);
     }
 
     private long createZone(String name, String dept) throws Exception {

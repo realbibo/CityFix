@@ -8,10 +8,12 @@ import tn.esprit.cityfix.department.dto.AgentDtos.AgentResponse;
 import tn.esprit.cityfix.department.dto.AgentDtos.CreateAgentRequest;
 import tn.esprit.cityfix.department.entity.Agent;
 import tn.esprit.cityfix.department.entity.Department;
+import tn.esprit.cityfix.department.entity.InterventionAssignment;
 import tn.esprit.cityfix.department.entity.Zone;
 import tn.esprit.cityfix.department.exception.ApiException;
 import tn.esprit.cityfix.department.messaging.InterventionStatusChangedEvent;
 import tn.esprit.cityfix.department.repository.AgentRepository;
+import tn.esprit.cityfix.department.repository.InterventionAssignmentRepository;
 import tn.esprit.cityfix.department.repository.ZoneRepository;
 
 import java.util.List;
@@ -30,11 +32,14 @@ public class AgentService {
 
     private final AgentRepository agents;
     private final ZoneRepository zones;
+    private final InterventionAssignmentRepository assignments;
     private final DepartmentService departmentService;
 
-    public AgentService(AgentRepository agents, ZoneRepository zones, DepartmentService departmentService) {
+    public AgentService(AgentRepository agents, ZoneRepository zones,
+                        InterventionAssignmentRepository assignments, DepartmentService departmentService) {
         this.agents = agents;
         this.zones = zones;
+        this.assignments = assignments;
         this.departmentService = departmentService;
     }
 
@@ -83,32 +88,75 @@ public class AgentService {
     }
 
     /**
-     * Met à jour la charge d'un agent quand une intervention change de statut.
-     * +1 quand elle devient active (ASSIGNED / IN_PROGRESS), -1 quand elle cesse de l'être (DONE, annulée…).
+     * Met à jour la charge des agents quand une intervention change de statut.
+     * L'événement ne porte que le nouveau statut : l'intervention active et son agent sont mémorisés
+     * (table intervention_assignments) pour compter chaque intervention une seule fois.
+     * <ul>
+     *   <li>ASSIGNED / IN_PROGRESS : +1 pour l'agent (ou transfert de l'ancien vers le nouveau agent) ;</li>
+     *   <li>DONE, PLANNED ou autre : -1 pour l'agent qui la portait, s'il y en avait un.</li>
+     * </ul>
+     * Un même événement reçu deux fois ne change rien.
      */
     @Transactional
     public void applyInterventionStatus(InterventionStatusChangedEvent event) {
-        if (event.agentId() == null) {
+        if (event == null || event.interventionId() == null || event.status() == null) {
+            log.warn("InterventionStatusChanged incomplet ignoré : {}", event);
             return;
         }
-        boolean wasActive = isActive(event.previousStatus());
-        boolean isActive = isActive(event.newStatus());
-        if (wasActive == isActive) {
+        var current = assignments.findById(event.interventionId());
+
+        if (!isActive(event.status())) {
+            current.ifPresent(a -> {
+                a.getAgent().decrementActiveJobs();
+                assignments.delete(a);
+                logLoad(a.getAgent(), event);
+            });
             return;
         }
-        agents.findById(event.agentId()).ifPresentOrElse(agent -> {
-            if (isActive) {
-                agent.incrementActiveJobs();
-            } else {
-                agent.decrementActiveJobs();
+
+        Agent agent = resolveAgent(event.agentId());
+        if (agent == null) {
+            log.warn("InterventionStatusChanged {} : agent inconnu « {} », charge inchangée",
+                    event.interventionId(), event.agentId());
+            return;
+        }
+        if (current.isEmpty()) {
+            agent.incrementActiveJobs();
+            assignments.save(new InterventionAssignment(event.interventionId(), agent));
+            logLoad(agent, event);
+        } else if (!Objects.equals(current.get().getAgent().getId(), agent.getId())) {
+            Agent previous = current.get().getAgent();
+            previous.decrementActiveJobs();
+            agent.incrementActiveJobs();
+            current.get().setAgent(agent);
+            logLoad(previous, event);
+            logLoad(agent, event);
+        }
+    }
+
+    /** agentId = id de l'agent dans ce service, ou son keycloakId. */
+    private Agent resolveAgent(String agentId) {
+        if (agentId == null || agentId.isBlank()) {
+            return null;
+        }
+        String id = agentId.trim();
+        if (id.chars().allMatch(Character::isDigit)) {
+            try {
+                return agents.findById(Long.parseLong(id)).orElse(null);
+            } catch (NumberFormatException e) {
+                return null;
             }
-            log.info("Agent {} : activeJobs = {} (intervention {} : {} → {})", agent.getId(), agent.getActiveJobs(),
-                    event.interventionId(), event.previousStatus(), event.newStatus());
-        }, () -> log.warn("InterventionStatusChanged pour un agent inconnu : {}", event.agentId()));
+        }
+        return agents.findByKeycloakId(id).orElse(null);
+    }
+
+    private static void logLoad(Agent agent, InterventionStatusChangedEvent event) {
+        log.info("Agent {} : activeJobs = {} (intervention {} → {})",
+                agent.getId(), agent.getActiveJobs(), event.interventionId(), event.status());
     }
 
     private static boolean isActive(String status) {
-        return status != null && ACTIVE_STATUSES.contains(status.toUpperCase(Locale.ROOT));
+        return ACTIVE_STATUSES.contains(status.trim().toUpperCase(Locale.ROOT));
     }
 
     private Agent require(Long id) {

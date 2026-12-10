@@ -3,16 +3,14 @@ package tn.esprit.cityfix.department.messaging;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
- * Événement publié par le service Intervention sur l'exchange cityfix.events.
- * Statuts : PLANNED → ASSIGNED → IN_PROGRESS → DONE.
- * Les champs inconnus sont ignorés pour rester compatible si Intervention en ajoute.
+ * Événement publié par intervention-service (clé intervention.status-changed sur cityfix.events).
+ * Même contrat que report-service : status = PLANNED, ASSIGNED, IN_PROGRESS ou DONE.
+ * agentId est l'id de l'agent dans ce service (ou son keycloakId). Les champs inconnus sont ignorés.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record InterventionStatusChangedEvent(
-        Long interventionId,
+        String interventionId,
         String reportId,
-        Long agentId,
-        String departmentCode,
-        String previousStatus,
-        String newStatus) {
+        String agentId,
+        String status) {
 }
