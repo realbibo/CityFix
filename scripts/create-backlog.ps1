@@ -95,7 +95,9 @@ if (-not $project) {
     $project = gh project create --owner $ProjectOwner --title $ProjectTitle --format json | ConvertFrom-Json
     Write-Host "Tableau '$ProjectTitle' créé" -ForegroundColor Green
 }
-gh project link $project.number --owner $ProjectOwner --repo $Repo 2>$null | Out-Null
+# Le lien tableau ↔ dépôt n'est possible que si les deux ont le même propriétaire : sinon on continue.
+try { $ErrorActionPreference = "Continue"; gh project link $project.number --owner $ProjectOwner --repo $Repo 2>&1 | Out-Null }
+finally { $ErrorActionPreference = "Stop" }
 
 foreach ($u in $urls) { gh project item-add $project.number --owner $ProjectOwner --url $u | Out-Null }
 Write-Host "$($urls.Count) issues ajoutées au tableau : $($project.url)" -ForegroundColor Cyan
