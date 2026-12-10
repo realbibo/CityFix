@@ -58,6 +58,8 @@ Aujourd'hui, un citoyen qui signale un nid-de-poule, un lampadaire en panne ou u
 
 Le détail de la conception (acteurs, découpage, données, interactions, API REST) se trouve dans [Documentation/CityFix_Dossier.md](Documentation/CityFix_Dossier.md).
 
+**Démo :** `.scriptsstart-all.ps1` démarre tout ; le déroulé pas à pas (avec la base de données de chaque service) est dans [Documentation/DEMO_GUIDE.md](Documentation/DEMO_GUIDE.md).
+
 L'API Gateway (point d'entrée unique http://localhost:8080, Swagger regroupé sur http://localhost:8080/swagger-ui.html) est expliquée dans [Documentation/API_GATEWAY.md](Documentation/API_GATEWAY.md).
 
 La communication synchrone (Intervention → Signalement, OpenFeign + Resilience4j) et asynchrone (Signalement → IA → Signalement, RabbitMQ) est expliquée et testée dans [Documentation/COMMUNICATION.md](Documentation/COMMUNICATION.md).

@@ -45,6 +45,25 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports: ["8180:8080"]
 
+  # Visualiser les bases dans le navigateur (démo) : docker compose --profile tools up -d
+  adminer:          # MySQL + PostgreSQL → http://localhost:8089
+    image: adminer:4
+    profiles: [tools]
+    ports: ["8089:8080"]
+    environment:
+      ADMINER_DESIGN: pepa-linha
+    depends_on: [mysql, postgres]
+
+  mongo-express:    # MongoDB → http://localhost:8088
+    image: mongo-express:1.0.2
+    profiles: [tools]
+    ports: ["8088:8081"]
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017
+      ME_CONFIG_BASICAUTH: "false"
+      ME_CONFIG_BASICAUTH_ENABLED: "false"
+    depends_on: [mongo]
+
   mailhog:
     image: mailhog/mailhog
     ports: ["1025:1025", "8025:8025"]
