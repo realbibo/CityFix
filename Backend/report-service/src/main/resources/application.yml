@@ -10,10 +10,19 @@ spring:
   data:
     mongodb:
       uri: ${MONGO_URI:mongodb://localhost:27017/cityfix_reports}
+      # crée l'index 2dsphere de Report.location au démarrage
+      auto-index-creation: true
   rabbitmq:
     host: ${RABBIT_HOST:localhost}
     username: ${RABBIT_USER:cityfix}
     password: ${RABBIT_PASS:cityfix}
+    listener:
+      simple:
+        # un message en échec part dans la dead-letter queue au lieu de boucler
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
 
 eureka:
   client:
@@ -58,3 +67,13 @@ springdoc:
     path: /api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+cityfix:
+  messaging:
+    exchange: cityfix.events
+    dead-letter-exchange: cityfix.dlx
+    queue: report-service.events
+  # Outbox : un ReportCreated non publié (RabbitMQ arrêté) est renvoyé périodiquement.
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    retry-interval-ms: 30000
