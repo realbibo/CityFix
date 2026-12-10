@@ -1,0 +1,71 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: intervention-service
+  config:
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  cloud:
+    openfeign:
+      # chaque client OpenFeign est entouré d'un circuit breaker Resilience4j
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
+# Circuit breaker des appels OpenFeign (ex. ReportClient#getReport → nom "ReportClientgetReportString").
+# Après 50 % d'échecs sur les 10 derniers appels, il s'ouvre : les appels suivants
+# vont directement au fallback pendant 10 s, sans attendre le service en panne.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 4s
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    status-page-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/actuator/health
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
