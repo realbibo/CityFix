@@ -1,0 +1,134 @@
+server:
+  port: 8086
+  # Liens Swagger corrects quand on passe par l'API Gateway.
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: sla-service
+  # Configuration servie par le Config Server s'il tourne ; le service démarre aussi sans lui.
+  config:
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  # MySQL (stack imposée : H2 ou MySQL pour un microservice individuel) :
+  # XAMPP en local (root sans mot de passe), ou docker-compose (MYSQL_URL / MYSQL_PASSWORD fournis).
+  # La base cityfix_sla est créée au premier démarrage.
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/cityfix_sla?createDatabaseIfNotExist=true&serverTimezone=UTC}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:cityfix}
+    password: ${RABBIT_PASS:cityfix}
+    listener:
+      simple:
+        # 3 tentatives, puis le message part dans la dead-letter queue.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+  # E-mails des escalades : MailHog en local (http://localhost:8025 pour les lire).
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+  cloud:
+    openfeign:
+      # Chaque client OpenFeign est entouré d'un circuit breaker Resilience4j.
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
+cityfix:
+  # Crée les 20 politiques SLA (5 catégories x 4 priorités) si la table est vide.
+  seed:
+    enabled: ${SEED_ENABLED:true}
+  sla:
+    # Unité des délais des politiques : HOURS en vrai, MINUTES pour la démo (profil "demo").
+    time-unit: HOURS
+    # Seuil d'alerte par défaut (75 % du délai écoulé → AT_RISK).
+    default-warning-threshold: 0.75
+    # Escalade de niveau 2 (administrateur) si toujours en retard après ce nombre d'unités.
+    second-escalation-after: 24
+    scheduler:
+      enabled: ${SLA_SCHEDULER_ENABLED:true}
+      # Contrôle des échéances toutes les 5 minutes.
+      interval-ms: 300000
+      initial-delay-ms: 30000
+    mail:
+      # Envoi réel des alertes EMAIL (MailHog). Désactivé par défaut : l'alerte reste enregistrée.
+      enabled: ${MAIL_ENABLED:false}
+      from: sla@cityfix.tn
+  messaging:
+    # Désactivé par défaut : le service démarre sans RabbitMQ. EVENTS_ENABLED=true pour l'activer.
+    # Même topologie que docker/rabbitmq/definitions.json
+    # (abonnements : report.classified, intervention.status-changed, intervention.completed).
+    enabled: ${EVENTS_ENABLED:false}
+    exchange: cityfix.events
+    dead-letter-exchange: cityfix.dlx
+    queue: sla-service.events
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 4s
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    status-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://localhost:${server.port}}/actuator/health
+    home-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${EVENTS_ENABLED:false}
+    mail:
+      enabled: ${MAIL_ENABLED:false}
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# Documentation OpenAPI sur /v3/api-docs (chemin lu par le Swagger regroupé de l'API Gateway).
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
