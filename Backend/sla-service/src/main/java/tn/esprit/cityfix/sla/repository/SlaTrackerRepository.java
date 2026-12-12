@@ -35,8 +35,11 @@ public interface SlaTrackerRepository extends JpaRepository<SlaTracker, Long> {
     List<SlaTracker> findByStatusInAndResolvedAtIsNullAndDeadlineLessThanEqual(Collection<SlaStatus> statuses,
                                                                                Instant deadline);
 
-    /** Escalades restées en attente (département injoignable) → à relancer. */
-    List<SlaTracker> findByStatusAndEscalationPendingTrueAndResolvedAtIsNull(SlaStatus status);
+    /**
+     * Escalades restées en attente (département injoignable) → à relancer, quel que soit le statut :
+     * une escalade manuelle peut viser un suivi encore ON_TRACK ou AT_RISK.
+     */
+    List<SlaTracker> findByEscalationPendingTrueAndResolvedAtIsNull();
 
     /** Toujours en retard longtemps après l'échéance → escalade de niveau 2. */
     List<SlaTracker> findByStatusAndEscalationLevelAndResolvedAtIsNullAndDeadlineLessThanEqual(

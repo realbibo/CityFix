@@ -144,7 +144,7 @@ public class SlaTrackerService {
 
         // 1. Escalades en attente (département injoignable lors d'un contrôle précédent) : on relance.
         int retried = 0;
-        for (SlaTracker t : repository.findByStatusAndEscalationPendingTrueAndResolvedAtIsNull(SlaStatus.BREACHED)) {
+        for (SlaTracker t : repository.findByEscalationPendingTrueAndResolvedAtIsNull()) {
             if (escalationService.notifyDepartment(t)) {
                 retried++;
             }

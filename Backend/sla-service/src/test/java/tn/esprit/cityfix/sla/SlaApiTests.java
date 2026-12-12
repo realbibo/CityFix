@@ -203,6 +203,22 @@ class SlaApiTests {
     }
 
     @Test
+    void a_manual_escalation_during_an_outage_is_retried_before_the_deadline() throws Exception {
+        when(departmentClient.getDepartment("GREEN")).thenThrow(new DepartmentUnavailableException("GREEN"));
+        Integer id = JsonPath.read(startTracker("r-manual", "GREEN", "LOW"), "$.id"); // 336 h : encore ON_TRACK
+
+        mvc.perform(patch("/api/sla/trackers/{id}/escalate", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ON_TRACK"))
+                .andExpect(jsonPath("$.escalationPending").value(true));
+
+        doReturn(new DepartmentDto(5L, "GREEN", "Espaces verts", "verts@cityfix.tn", null))
+                .when(departmentClient).getDepartment("GREEN");
+        mvc.perform(post("/api/sla/check")).andExpect(jsonPath("$.retried").value(1));
+        mvc.perform(get("/api/sla/trackers/r-manual")).andExpect(jsonPath("$.escalationPending").value(false));
+    }
+
+    @Test
     void a_report_repaired_in_time_is_met_and_cannot_be_escalated() throws Exception {
         String body = startTracker("r-met", "LIGHTING", "HIGH"); // 48 h
         Integer id = JsonPath.read(body, "$.id");
