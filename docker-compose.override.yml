@@ -1,0 +1,62 @@
+# Intégration locale CityFix sur une seule machine (dossier hors dépôt Git).
+# Complète docker-compose.yml (branche Signalement) sans le modifier :
+#   docker compose --profile apps up -d --build
+#
+# 1. Chaque service s'enregistre dans Eureka sous son nom de conteneur (sinon "localhost" :
+#    la Gateway et OpenFeign ne le trouveraient pas dans le réseau Docker).
+# 2. sla-service sur MySQL (stack imposée : H2 / MySQL pour un microservice individuel).
+# 3. MySQL exposé sur 3308 : le port 3306 du PC est déjà pris par le service Windows MySQL80.
+services:
+  mysql:
+    ports: !override ["3308:3306"]
+
+  eureka-server:
+    environment:
+      EUREKA_HOSTNAME: eureka-server
+
+  config-server:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: config-server
+
+  api-gateway:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+      PUBLIC_URL: http://localhost:8080
+
+  report-service:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: report-service
+
+  department-service:
+    ports: ["8082:8082"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: department-service
+      MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_departments?createDatabaseIfNotExist=true&serverTimezone=UTC
+      MYSQL_PASSWORD: root
+      EVENTS_ENABLED: "true"
+
+  intervention-service:
+    ports: ["8083:8083"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: intervention-service
+
+  engagement-service:
+    ports: ["8084:8084"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: engagement-service
+
+  ai-classification-service:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: ai-classification-service
+      RABBIT_USER: cityfix
+      RABBIT_PASS: cityfix
+
+  sla-service:
+    ports: ["8086:8086"]
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: sla-service
+      MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_sla?createDatabaseIfNotExist=true&serverTimezone=UTC
+      MYSQL_PASSWORD: root
+      EVENTS_ENABLED: "true"
+      MAIL_ENABLED: "true"
+    depends_on: !override [config-server, mysql, rabbitmq]
