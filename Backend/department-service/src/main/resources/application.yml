@@ -1,7 +1,5 @@
 server:
   port: 8082
-  # derrière la Gateway : utiliser les en-têtes X-Forwarded-* (liens Swagger corrects)
-  forward-headers-strategy: framework
 
 spring:
   application:
@@ -9,10 +7,11 @@ spring:
   # Configuration servie par le Config Server s'il tourne ; le service démarre aussi sans lui.
   config:
     import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  # MySQL : XAMPP en local (root sans mot de passe), ou docker-compose (MYSQL_PASSWORD=root).
   datasource:
-    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/cityfix_departments?createDatabaseIfNotExist=true}
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/cityfix_departments?createDatabaseIfNotExist=true&serverTimezone=UTC}
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:root}
+    password: ${MYSQL_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: update
@@ -21,10 +20,27 @@ spring:
     host: ${RABBIT_HOST:localhost}
     username: ${RABBIT_USER:cityfix}
     password: ${RABBIT_PASS:cityfix}
-  cloud:
-    openfeign:
-      circuitbreaker:
-        enabled: true
+    listener:
+      simple:
+        # 3 tentatives, puis le message part dans la dead-letter queue.
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+cityfix:
+  # Crée les 5 départements (ROADS, LIGHTING, WASTE, WATER, GREEN) si la table est vide.
+  seed:
+    enabled: ${SEED_ENABLED:true}
+  messaging:
+    # Désactivé par défaut : le service démarre sans RabbitMQ. EVENTS_ENABLED=true pour l'activer.
+    # Même topologie que docker/rabbitmq/definitions.json (abonnement : intervention.status-changed).
+    enabled: ${EVENTS_ENABLED:false}
+    exchange: cityfix.events
+    dead-letter-exchange: cityfix.dlx
+    queue: department-service.events
 
 eureka:
   client:
@@ -32,14 +48,19 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
   instance:
-    # localhost sur un PC, IP du PC en Eureka partagé (Wi-Fi / Tailscale), nom du conteneur dans Docker
+    # Adresse utilisée par les autres services pour joindre celui-ci
+    # (localhost sur un PC, IP Tailscale en Eureka partagé, nom du conteneur dans Docker).
     hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
     prefer-ip-address: ${EUREKA_PREFER_IP:false}
     instance-id: ${spring.application.name}:${server.port}
+    # Développement : heartbeat toutes les 10 s, retiré après 30 s sans heartbeat.
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
-    status-page-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/swagger-ui.html
-    health-check-url: ${PUBLIC_URL:http://${eureka.instance.hostname}:${server.port}}/actuator/health
+    # Un clic sur l'instance dans le tableau de bord Eureka ouvre Swagger.
+    status-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://localhost:${server.port}}/actuator/health
+    home-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    # Lu par Prometheus (eureka_sd_configs) : métriques sur /actuator/prometheus.
     metadata-map:
       prometheus.scrape: "true"
       prometheus.path: /actuator/prometheus
@@ -49,10 +70,21 @@ management:
     web:
       exposure:
         include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${EVENTS_ENABLED:false}
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
+  api-docs:
+    path: /api-docs
   swagger-ui:
     path: /swagger-ui.html
