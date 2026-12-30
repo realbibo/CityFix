@@ -23,7 +23,7 @@ CityFix est une plateforme web qui suit chaque problème du signalement à la r�
 1. **Signaler :** le citoyen envoie une photo, et la position GPS est ajoutée automatiquement.
 2. **Classer :** une IA détecte la catégorie et la priorité, puis oriente vers le bon département.
 3. **Intervenir :** un agent disponible est affecté et met à jour l'avancement.
-4. **Notifier :** le citoyen est informé à chaque changement de statut.
+4. **Surveiller :** un délai SLA par problème ; alerte et escalade en cas de retard.
 5. **Évaluer :** le citoyen note la réparation, et les votes des citoyens augmentent la priorité.
 
 ### Périmètre (MVP)
@@ -58,8 +58,8 @@ Un microservice par **capacité métier** (contexte borné). Il n'y a pas de dé
 | 2 | Département & Agent (`department-service`) | Bechir Hammoudi | Gère départements, zones d'intervention et disponibilité des agents | Department, Zone, Agent |
 | 3 | Intervention (`intervention-service`) | Oussema Seghir | Planifie, affecte et suit le travail terrain jusqu'à la résolution | Intervention, InterventionLog |
 | 4 | Engagement citoyen (`engagement-service`) | Ahmed Rajhi | Collecte votes, commentaires et notes de satisfaction | Vote, Comment, Feedback |
-| 5 | **Classification IA** (`ai-classification-service`), technologie avancée | Rayen Sabri | Détecte la catégorie et la priorité à partir du texte et de la photo (Python FastAPI + ML) | Classification, ModelVersion |
-| 6 | Notification (`notification-service`) | Équipe (Rayen Sabri) | Envoie e-mails et alertes in-app en réaction aux événements | Notification |
+| 5 | **Classification IA** (`ai-classification-service`), technologie avancée, **partagé** | Toute l'équipe | Détecte la catégorie et la priorité à partir du texte et de la photo (Python FastAPI + ML) | Classification, ModelVersion |
+| 6 | SLA & Escalade (`sla-service`) | Rayen Sabri | Fixe un délai par catégorie et priorité, surveille chaque signalement, escalade les retards et alerte | SlaPolicy, SlaTracker, Alert |
 
 **Infrastructure :**
 
@@ -83,7 +83,7 @@ Un microservice par **capacité métier** (contexte borné). Il n'y a pas de dé
 | Intervention | PostgreSQL | Workflow transactionnel : transitions de statut ACID, affectation cohérente |
 | Engagement citoyen | PostgreSQL | Contrainte `UNIQUE(reportId, citizenId)` (un vote par citoyen) et agrégations rapides |
 | Classification IA | MongoDB | Prédictions aux métadonnées variables (scores par classe, version du modèle) |
-| Notification | MongoDB | Journal de messages en ajout seul, fort volume, sans relations |
+| SLA & Escalade | PostgreSQL | Échéances et escalades transactionnelles (ACID) ; index sur la date limite pour retrouver vite les retards |
 
 ![Modèle de données](Diagrams/data-model.png)
 
@@ -102,6 +102,7 @@ Un microservice par **capacité métier** (contexte borné). Il n'y a pas de dé
 |---|---|---|---|
 | Intervention → Signalement | `GET /api/reports/{id}` : position, description | Nécessaire pour planifier | Circuit breaker : l'intervention reste `PLANNED`, nouvelle tentative plus tard |
 | Intervention → Département | `GET /api/agents/available?dept&zone` | Il faut un agent pour affecter | Fallback : intervention `UNASSIGNED`, affectation relancée |
+| SLA → Département | responsable du département à alerter | Il faut savoir qui alerter lors d'une escalade | Escalade mise en file et relancée ; contrôle planifié toutes les 5 min |
 | Engagement → Signalement | `GET /api/reports/{id}` : existence et statut | Validation avant vote ou note | Réponse 503 avec message de réessai, rien n'est stocké |
 | Angular → Classification IA (via Gateway) | `POST /api/ai/classify` | Suggestion en direct pendant la saisie | Le citoyen choisit la catégorie manuellement |
 
@@ -109,11 +110,12 @@ Un microservice par **capacité métier** (contexte borné). Il n'y a pas de dé
 
 | Événement | Producteur | Consommateurs | Contenu |
 |---|---|---|---|
-| `ReportCreated` | Signalement | Classification IA, Notification | reportId, texte, photos, position |
-| `ReportClassified` | Classification IA | Signalement, Intervention | reportId, catégorie, priorité, departmentCode, confiance |
-| `InterventionStatusChanged` | Intervention | Signalement, Notification, Département | interventionId, reportId, agentId, statut |
-| `InterventionCompleted` | Intervention | Engagement, Notification | interventionId, reportId |
+| `ReportCreated` | Signalement | Classification IA | reportId, texte, photos, position |
+| `ReportClassified` | Classification IA | Signalement, Intervention, SLA | reportId, catégorie, priorité, departmentCode, confiance |
+| `InterventionStatusChanged` | Intervention | Signalement, SLA, Département | interventionId, reportId, agentId, statut |
+| `InterventionCompleted` | Intervention | Engagement, SLA | interventionId, reportId |
 | `PriorityBoosted` | Engagement | Signalement | reportId, nombre de votes |
+| `SlaBreached` | SLA & Escalade | Signalement | reportId, departmentCode, retard, niveau d'escalade |
 
 Les files sont **durables**. Un service arrêté retrouve ses messages à son redémarrage. Après 3 échecs, un message part dans une **dead-letter queue**.
 
@@ -155,8 +157,12 @@ Les files sont **durables**. Un service arrêté retrouve ses messages à son re
 | | PUT | `/api/ai/classifications/{reportId}` | 200, 404 |
 | | GET | `/api/ai/models/current` | 200 |
 | | GET | `/api/ai/health` | 200 |
-| Notification | GET | `/api/notifications/me` | 200 |
-| | PATCH | `/api/notifications/{id}/read` | 204, 404 |
+| SLA & Escalade | GET | `/api/sla/policies` | 200 |
+| | GET | `/api/sla/trackers/{reportId}` | 200, 404 |
+| | GET | `/api/sla/breaches?dept` | 200 |
+| | PATCH | `/api/sla/policies/{category}` | 200, 400, 404 |
+| | PATCH | `/api/sla/trackers/{id}/escalate` | 200, 404, 409 |
+| | GET | `/api/alerts/me` | 200, 401 |
 
 ---
 

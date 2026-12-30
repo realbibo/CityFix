@@ -1,0 +1,81 @@
+server:
+  port: 8081
+  # derrière la Gateway : utiliser les en-têtes X-Forwarded-* (liens Swagger corrects)
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: report-service
+  # Configuration servie par le Config Server s'il tourne ; le service démarre aussi sans lui.
+  config:
+    import: "optional:configserver:${CONFIG_URL:http://localhost:8888}"
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/cityfix_reports}
+      # crée l'index 2dsphere de Report.location au démarrage
+      auto-index-creation: true
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:cityfix}
+    password: ${RABBIT_PASS:cityfix}
+    listener:
+      simple:
+        # un message en échec part dans la dead-letter queue au lieu de boucler
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Adresse utilisée par les autres services pour joindre celui-ci
+    # (localhost sur un PC, IP Tailscale en Eureka partagé, nom du conteneur dans Docker).
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: ${EUREKA_PREFER_IP:false}
+    instance-id: ${spring.application.name}:${server.port}
+    # Développement : heartbeat toutes les 10 s, retiré après 30 s sans heartbeat.
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    # Un clic sur l'instance dans le tableau de bord Eureka ouvre Swagger.
+    status-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    health-check-url: ${PUBLIC_URL:http://localhost:${server.port}}/actuator/health
+    home-page-url: ${PUBLIC_URL:http://localhost:${server.port}}/swagger-ui.html
+    # Lu par Prometheus (eureka_sd_configs) : métriques sur /actuator/prometheus.
+    metadata-map:
+      prometheus.scrape: "true"
+      prometheus.path: /actuator/prometheus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+cityfix:
+  messaging:
+    exchange: cityfix.events
+    dead-letter-exchange: cityfix.dlx
+    queue: report-service.events
+  # Outbox : un ReportCreated non publié (RabbitMQ arrêté) est renvoyé périodiquement.
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    retry-interval-ms: 30000

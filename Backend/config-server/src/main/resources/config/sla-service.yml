@@ -1,0 +1,5 @@
+# Configuration spécifique à sla-service (servie par le Config Server)
+info:
+  app:
+    name: sla-service
+    project: CityFix

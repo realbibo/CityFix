@@ -1,0 +1,59 @@
+# CityFix — Prometheus
+# Services are found through Eureka: any instance registered with the metadata
+#   prometheus.scrape: "true"   and   prometheus.path: /actuator/prometheus
+# is scraped automatically (see report-service/application.yml).
+
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+
+  # Prometheus itself
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Eureka server (it does not register itself). Reached through the host port 8761,
+  # so it works whether Eureka runs with mvnw on the PC or in docker compose.
+  - job_name: eureka-server
+    honor_labels: true
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8761"]
+        labels:
+          application: eureka-server
+
+  # Every business microservice registered in Eureka
+  - job_name: cityfix-services
+    # The services already tag their metrics with application=<spring.application.name>.
+    honor_labels: true
+    eureka_sd_configs:
+      - server: http://host.docker.internal:8761/eureka
+        refresh_interval: 15s
+    relabel_configs:
+      # Only instances that ask to be scraped
+      - source_labels: [__meta_eureka_app_instance_metadata_prometheus_scrape]
+        action: keep
+        regex: "true"
+      # Metrics path from the instance metadata
+      - source_labels: [__meta_eureka_app_instance_metadata_prometheus_path]
+        action: replace
+        target_label: __metrics_path__
+        regex: (.+)
+      # A service started with mvnw registers as "localhost": reach it through the host
+      - source_labels: [__meta_eureka_app_instance_hostname, __meta_eureka_app_instance_port]
+        action: replace
+        separator: ";"
+        regex: "localhost;(.+)"
+        target_label: __address__
+        replacement: "host.docker.internal:$1"
+      # Readable labels
+      - source_labels: [__meta_eureka_app_name]
+        target_label: eureka_app
+      - source_labels: [__meta_eureka_app_instance_id]
+        target_label: instance
+      # application label on "up" too (MS1-REPORT-SERVICE -> report-service)
+      - source_labels: [__meta_eureka_app_name]
+        action: lowercase
+        target_label: application

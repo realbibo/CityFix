@@ -1,0 +1,23 @@
+spring:
+  cloud:
+    config:
+      enabled: false
+  datasource:
+    url: jdbc:h2:mem:sla;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+eureka:
+  client:
+    enabled: false
+
+cityfix:
+  messaging:
+    enabled: false
+  sla:
+    # Les tests lancent le contrôle eux-mêmes (POST /api/sla/check) avec une horloge contrôlée.
+    scheduler:
+      enabled: false

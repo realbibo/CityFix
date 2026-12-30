@@ -1,0 +1,10 @@
+# Profil de démonstration (--spring.profiles.active=demo) :
+# les délais des politiques sont lus en MINUTES et le contrôle tourne toutes les 15 secondes.
+# Exemple : ROADS + CRITICAL = 4 → AT_RISK après 3 min, BREACHED après 4 min, devant le jury.
+cityfix:
+  sla:
+    time-unit: MINUTES
+    second-escalation-after: 2
+    scheduler:
+      interval-ms: 15000
+      initial-delay-ms: 5000
