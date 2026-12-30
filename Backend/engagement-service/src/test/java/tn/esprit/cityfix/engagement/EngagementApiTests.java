@@ -2,6 +2,7 @@ package tn.esprit.cityfix.engagement;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
@@ -31,6 +32,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -106,14 +108,18 @@ class EngagementApiTests {
         vote(OPEN, "c").andExpect(status().isCreated());
         relay.publishPending();
 
-        verify(rabbit, times(1)).convertAndSend("cityfix.events", Events.PRIORITY_BOOSTED,
-                new Events.PriorityBoosted(OPEN, 3));
+        ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+        verify(rabbit, times(1)).send(eq("cityfix.events"), eq(Events.PRIORITY_BOOSTED), sent.capture());
+        assertThat(new String(sent.getValue().getBody(), StandardCharsets.UTF_8))
+                .isEqualTo("{\"reportId\":\"" + OPEN + "\",\"votes\":3}");
+        // report-service ne connaît pas nos classes : aucun en-tête __TypeId__ ne doit partir
+        assertThat(sent.getValue().getMessageProperties().getHeaders()).isEmpty();
     }
 
     @Test
     void priorityBoostedIsKeptWhileRabbitIsDown() throws Exception {
         doThrow(new AmqpConnectException(new RuntimeException("arrêté"))).doNothing()
-                .when(rabbit).convertAndSend(anyString(), anyString(), any(Object.class));
+                .when(rabbit).send(anyString(), anyString(), any(Message.class));
         for (String citizen : new String[]{"a", "b", "c"}) {
             vote(OPEN, citizen).andExpect(status().isCreated());
         }
