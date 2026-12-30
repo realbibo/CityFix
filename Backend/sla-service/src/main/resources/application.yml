@@ -18,7 +18,8 @@ spring:
       ddl-auto: update
     open-in-view: false
   rabbitmq:
-    host: ${RABBIT_HOST:localhost}
+    host: ${GATEWAY_HOST:localhost}
+    port: 15673
     username: ${RABBIT_USER:cityfix}
     password: ${RABBIT_PASS:cityfix}
   cloud:
@@ -30,7 +31,7 @@ eureka:
   client:
     enabled: ${EUREKA_ENABLED:true}
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+      defaultZone: http://${GATEWAY_HOST:localhost}:18761/eureka/
   instance:
     # localhost sur un PC, IP du PC en Eureka partagé (Wi-Fi / Tailscale), nom du conteneur dans Docker
     hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}

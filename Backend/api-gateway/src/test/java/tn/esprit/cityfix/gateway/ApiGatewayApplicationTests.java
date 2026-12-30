@@ -14,7 +14,7 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
  * Les tokens sont simulés (mockJwt), Keycloak n'a pas besoin de tourner.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "eureka.client.enabled=false")
+        properties = {"eureka.client.enabled=false", "relay.registry-port=0", "relay.broker-port=0"})
 @AutoConfigureWebTestClient
 class ApiGatewayApplicationTests {
 

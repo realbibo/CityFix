@@ -17,7 +17,11 @@ public class ReportClientFallback implements FallbackFactory<ReportClient> {
 
     @Override
     public ReportClient create(Throwable cause) {
-        return id -> {
+        return (id, authorization) -> {
+            if (cause instanceof FeignException ex && (ex.status() == 401 || ex.status() == 403)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.valueOf(ex.status()));
+            }
             if (cause instanceof FeignException.NotFound) {
                 throw new ReportNotFoundException(id);
             }

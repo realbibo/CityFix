@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.cityfix.intervention.client.ReportClient;
 import tn.esprit.cityfix.intervention.client.ReportDto;
@@ -31,14 +32,15 @@ public class InterventionController {
     private final ReportClient reports;
 
     @Operation(summary = "Préparer une intervention",
-            description = "Récupère le signalement auprès de report-service (OpenFeign, via Eureka) "
+            description = "Récupère le signalement auprès de report-service (OpenFeign, via API Gateway) "
                     + "et indique s'il peut être planifié.")
     @ApiResponse(responseCode = "200", description = "Signalement récupéré")
     @ApiResponse(responseCode = "404", description = "Signalement inconnu")
     @ApiResponse(responseCode = "503", description = "Signalement injoignable : fallback du circuit breaker")
     @GetMapping("/plan/{reportId}")
-    public Map<String, Object> plan(@PathVariable String reportId) {
-        ReportDto r = reports.getReport(reportId);
+    public Map<String, Object> plan(@PathVariable String reportId,
+                                    @RequestHeader("Authorization") String authorization) {
+        ReportDto r = reports.getReport(reportId, authorization);
         boolean plannable = !"RESOLVED".equals(r.status()) && !"REJECTED".equals(r.status());
         return Map.of(
                 "reportId", r.id(),
@@ -47,7 +49,7 @@ public class InterventionController {
                 "departmentCode", r.departmentCode() == null ? "UNKNOWN" : r.departmentCode(),
                 "location", r.latitude() + "," + r.longitude(),
                 "plannable", plannable,
-                "source", "report-service via OpenFeign");
+                "source", "report-service via OpenFeign et API Gateway");
     }
 
     @ExceptionHandler(ReportNotFoundException.class)
