@@ -1,0 +1,21 @@
+# Rejoindre l'Eureka d'un coéquipier (même Wi-Fi) : ce PC ne lance qu'engagement-service et sa base.
+#   HOST_IP = PC qui héberge Eureka, RabbitMQ, Gateway ; LAN_IP = IP Wi-Fi de ce PC
+#   $env:HOST_IP="172.20.10.2"; $env:LAN_IP="172.20.10.4"
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.join.yml --profile apps up -d engagement-service
+services:
+  engagement-service:
+    environment:
+      EUREKA_URL: http://${HOST_IP:?HOST_IP manquante}:8761/eureka
+      CONFIG_URL: http://${HOST_IP}:8888
+      RABBIT_HOST: ${HOST_IP}
+      EUREKA_INSTANCE_HOSTNAME: ${LAN_IP:?LAN_IP manquante}
+      PUBLIC_URL: http://${LAN_IP}:8084
+    depends_on: !override
+      postgres: { condition: service_healthy }
+
+# hors de 172.20.0.0/16, la plage du partage de connexion iPhone (172.20.10.x)
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24

@@ -1,0 +1,22 @@
+# Mode équipe : des microservices tournent sur les PC des coéquipiers (même Wi-Fi).
+# Les services appelés par Feign s'enregistrent dans Eureka avec l'IP Wi-Fi de ce PC,
+# car un nom de conteneur Docker est introuvable depuis un autre PC.
+#   $env:LAN_IP="172.20.10.4"
+#   docker compose -p cityfix-v2 -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.lan.yml --profile apps up -d
+services:
+  report-service:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: ${LAN_IP:?LAN_IP manquante}
+      PUBLIC_URL: http://${LAN_IP}:8081
+  department-service:
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: ${LAN_IP:?LAN_IP manquante}
+      PUBLIC_URL: http://${LAN_IP}:8082
+
+# Docker prend souvent 172.20.0.0/16, la plage du partage de connexion iPhone (172.20.10.x) :
+# les conteneurs ne pourraient alors joindre aucun PC du Wi-Fi.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24

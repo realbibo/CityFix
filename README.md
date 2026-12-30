@@ -114,7 +114,7 @@ CityFix/
 
 Tous les services s'enregistrent dans Eureka (http://localhost:8761). Chaque service Spring expose `/actuator/health`. La documentation Swagger de chaque microservice métier est sur `/swagger-ui.html`.
 
-Pour tout lancer dans Docker, après `mvn package` dans chaque projet Spring et `npm run build` dans `Frontend/cityfix-web` :
+Pour tout lancer dans Docker, après `mvn clean package` dans chaque projet Spring (`clean` évite d'embarquer d'anciens fichiers de `target/`) et `npm run build` dans `Frontend/cityfix-web` :
 
 ```bash
 docker compose --profile apps up -d --build
@@ -123,6 +123,11 @@ docker compose --profile apps up -d --build
 - Compter environ 2 minutes avant que tous les services soient visibles dans Eureka ; avant cela, la Gateway répond 503.
 - Chaque service Spring est limité à 512 Mo de mémoire. Prévoir au moins 8 Go libres et arrêter les anciens conteneurs CityFix, qui occupent aussi les ports.
 - `docker compose --profile apps stop` arrête tout sans effacer les données.
+
+Services répartis sur plusieurs PC du même Wi-Fi (commandes en tête de chaque fichier) :
+
+- `docker-compose.lan.yml` : ce PC héberge la plateforme, les coéquipiers s'y connectent ;
+- `docker-compose.join.yml` : ce PC ne lance qu'`engagement-service` et rejoint l'Eureka d'un coéquipier.
 
 Comptes de test : `citizen` / `citizen123`, `agent` / `agent123`, `admin` / `admin123`.
 
