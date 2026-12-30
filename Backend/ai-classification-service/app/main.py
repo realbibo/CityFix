@@ -24,7 +24,7 @@ async def register_in_eureka():
     host = os.getenv("EUREKA_INSTANCE_HOSTNAME", "localhost")
     try:
         await eureka.init_async(
-            eureka_server=f"http://{os.getenv('GATEWAY_HOST', 'localhost')}:18761/eureka",
+            eureka_server=os.getenv("EUREKA_URL", "http://localhost:8761/eureka"),
             app_name="ai-classification-service", instance_host=host, instance_port=PORT,
             instance_id=f"ai-classification-service:{PORT}",
             status_page_url=f"http://{host}:{PORT}/docs", health_check_url=f"http://{host}:{PORT}/api/ai/health",

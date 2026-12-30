@@ -24,7 +24,7 @@ OUT_KEY = "report.classified"
 
 def _params():
     creds = pika.PlainCredentials(os.getenv("RABBIT_USER", "cityfix"), os.getenv("RABBIT_PASS", "cityfix"))
-    return pika.ConnectionParameters(host=os.getenv("GATEWAY_HOST", "localhost"), port=15673, credentials=creds,
+    return pika.ConnectionParameters(host=os.getenv("RABBIT_HOST", "localhost"), credentials=creds,
                                      heartbeat=30)
 
 

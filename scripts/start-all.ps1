@@ -13,22 +13,22 @@ docker compose --profile tools up -d adminer mongo-express
 if ($NoJava) { return }
 
 Write-Host "2/3 Eureka (8761)" -ForegroundColor Cyan
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='eureka 8761'; cd '$root\Backend\eureka-server'; `$env:SERVER_PORT=8761; `$env:SPRING_APPLICATION_NAME='eureka-server'; `$env:EUREKA_CLIENT_REGISTERWITHEUREKA='false'; `$env:EUREKA_CLIENT_FETCHREGISTRY='false'; .\mvnw.cmd spring-boot:run"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='eureka 8761'; cd '$root\Backend\eureka-server'; .\mvnw.cmd spring-boot:run"
 Start-Sleep -Seconds 25
 
 Write-Host "3/3 Microservices + Gateway + IA" -ForegroundColor Cyan
 $services = @(
-    @{ Name = "api-gateway";          Port = 8080 }
     @{ Name = "report-service";       Port = 8081 },
     @{ Name = "department-service";   Port = 8082 },
     @{ Name = "intervention-service"; Port = 8083 },
     @{ Name = "engagement-service";   Port = 8084 },
-    @{ Name = "sla-service";          Port = 8086 }
+    @{ Name = "sla-service";          Port = 8086 },
+    @{ Name = "api-gateway";          Port = 8080 }
 )
 foreach ($s in $services) {
     Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='$($s.Name) $($s.Port)'; cd '$root\Backend\$($s.Name)'; .\mvnw.cmd spring-boot:run"
 }
-$env:AI_GATEWAY_HOST = "host.docker.internal"
+$env:AI_EUREKA_URL = "http://host.docker.internal:8761/eureka"
 docker compose --profile ai up -d ai-classification-service
 
 Write-Host ""

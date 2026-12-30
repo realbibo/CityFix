@@ -40,12 +40,8 @@ if (-not $NoDocker) {
 
 # 2. Eureka (own window)
 Write-Host "2/3 Eureka eureka-server (8761)" -ForegroundColor Cyan
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='Eureka 8761'; Set-Location '$root\Backend\eureka-server'; `$env:SERVER_PORT=8761; `$env:SPRING_APPLICATION_NAME='eureka-server'; `$env:EUREKA_CLIENT_REGISTERWITHEUREKA='false'; `$env:EUREKA_CLIENT_FETCHREGISTRY='false'; .\mvnw.cmd spring-boot:run"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='Eureka 8761'; Set-Location '$root\Backend\eureka-server'; .\mvnw.cmd spring-boot:run"
 Wait-Url "http://localhost:8761/actuator/health" "Eureka"
-
-# Relay Eureka and AMQP before starting Report.
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle='Gateway'; Set-Location '$root\Backend\api-gateway'; .\mvnw.cmd spring-boot:run"
-Wait-Url "http://localhost:18761/actuator/health" "Gateway Eureka relay"
 
 # 3. Signalement (own window)
 Write-Host "3/3 Signalement (8081)" -ForegroundColor Cyan

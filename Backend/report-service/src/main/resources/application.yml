@@ -15,8 +15,7 @@ spring:
       # crée l'index 2dsphere de Report.location au démarrage
       auto-index-creation: true
   rabbitmq:
-    host: ${GATEWAY_HOST:localhost}
-    port: 15673
+    host: ${RABBIT_HOST:localhost}
     username: ${RABBIT_USER:cityfix}
     password: ${RABBIT_PASS:cityfix}
     listener:
@@ -31,7 +30,7 @@ eureka:
   client:
     enabled: ${EUREKA_ENABLED:true}
     service-url:
-      defaultZone: http://${GATEWAY_HOST:localhost}:18761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
   instance:
     # Adresse utilisée par les autres services pour joindre celui-ci
     # (localhost sur un PC, IP Tailscale en Eureka partagé, nom du conteneur dans Docker).

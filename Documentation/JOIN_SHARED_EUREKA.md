@@ -1,5 +1,3 @@
-> **Version avec Gateway** — Suivre [le guide Gateway](GATEWAY.md) pour les trois flux. Les commandes ci-dessous concernent la version précédente.
-
 # CityFix: join the shared Eureka (guide for teammates)
 
 > **To the teammate:** give this whole file to your coding assistant and say:

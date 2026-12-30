@@ -2,18 +2,6 @@
 #   docker compose up -d                 -> bases de données, RabbitMQ, Keycloak, MailHog
 #   docker compose --profile apps up -d  -> + tous les microservices (après "mvn package" dans chaque projet)
 #   docker compose up -d mongo rabbitmq keycloak prometheus grafana   -> le minimum pour report-service lancé avec mvnw
-x-service-env: &svc-env
-      GATEWAY_HOST: api-gateway
-      CONFIG_URL: http://config-server:8888
-      RABBIT_USER: cityfix
-      RABBIT_PASS: cityfix
-      MONGO_URI: mongodb://mongo:27017/cityfix
-      MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_departments?createDatabaseIfNotExist=true
-      MAIL_HOST: mailhog
-      # tokens émis pour localhost:8180 ; clés lues dans le réseau Docker
-      KEYCLOAK_ISSUER: http://localhost:8180/realms/cityfix
-      KEYCLOAK_JWKS: http://keycloak:8080/realms/cityfix/protocol/openid-connect/certs
-
 services:
   mysql:
     image: mysql:8.4
@@ -111,30 +99,31 @@ services:
     profiles: [apps]
     build: ./Backend/eureka-server
     ports: ["8761:8761"]
-    environment:
-      SERVER_PORT: 8761
-      SPRING_APPLICATION_NAME: eureka-server
-      EUREKA_CLIENT_REGISTERWITHEUREKA: "false"
-      EUREKA_CLIENT_FETCHREGISTRY: "false"
 
   config-server:
     profiles: [apps]
     build: ./Backend/config-server
     ports: ["8888:8888"]
     environment:
-      GATEWAY_HOST: api-gateway
+      EUREKA_URL: http://eureka-server:8761/eureka
     depends_on: [eureka-server]
 
   api-gateway:
     profiles: [apps]
     build: ./Backend/api-gateway
-    ports: ["8080:8080", "127.0.0.1:18761:18761", "127.0.0.1:15673:15673"]
-    environment:
-      <<: *svc-env
-      RELAY_BIND: "0.0.0.0"
-      REGISTRY_HOST: eureka-server
-      BROKER_HOST: rabbitmq
+    ports: ["8080:8080"]
+    environment: &svc-env
       EUREKA_URL: http://eureka-server:8761/eureka
+      CONFIG_URL: http://config-server:8888
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: cityfix
+      RABBIT_PASS: cityfix
+      MONGO_URI: mongodb://mongo:27017/cityfix
+      MYSQL_URL: jdbc:mysql://mysql:3306/cityfix_departments?createDatabaseIfNotExist=true
+      MAIL_HOST: mailhog
+      # tokens émis pour localhost:8180 ; clés lues dans le réseau Docker
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/cityfix
+      KEYCLOAK_JWKS: http://keycloak:8080/realms/cityfix/protocol/openid-connect/certs
     depends_on: [config-server]
 
   report-service:
@@ -175,8 +164,10 @@ services:
     build: ./Backend/ai-classification-service
     ports: ["8085:8085"]
     environment:
+      # AI_EUREKA_URL=http://host.docker.internal:8761/eureka quand Eureka tourne hors Docker
+      EUREKA_URL: ${AI_EUREKA_URL:-http://eureka-server:8761/eureka}
       EUREKA_INSTANCE_HOSTNAME: ${AI_PUBLIC_HOST:-localhost}
-      GATEWAY_HOST: ${AI_GATEWAY_HOST:-api-gateway}
+      RABBIT_HOST: rabbitmq
       MONGO_URI: mongodb://mongo:27017/cityfix_ai
     depends_on: [mongo, rabbitmq]
 
