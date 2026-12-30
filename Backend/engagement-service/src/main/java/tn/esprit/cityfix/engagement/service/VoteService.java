@@ -1,64 +1,65 @@
-
 package tn.esprit.cityfix.engagement.service;
 
-import tn.esprit.cityfix.engagement.entity.Vote;
-import tn.esprit.cityfix.engagement.exception.DuplicateVoteException;
-import tn.esprit.cityfix.engagement.repository.VoteRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.cityfix.engagement.client.ReportClient;
+import tn.esprit.cityfix.engagement.config.CurrentUser;
+import tn.esprit.cityfix.engagement.config.EngagementProperties;
+import tn.esprit.cityfix.engagement.entity.Vote;
+import tn.esprit.cityfix.engagement.exception.ApiException;
+import tn.esprit.cityfix.engagement.repository.PriorityBoostRepository;
+import tn.esprit.cityfix.engagement.repository.VoteRepository;
 
 import java.util.List;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class VoteService {
 
-    private static final long PRIORITY_THRESHOLD = 10;
+    private final VoteRepository votes;
+    private final PriorityBoostRepository boosts;
+    private final ReportClient reports;
+    private final EngagementProperties properties;
 
-    private final VoteRepository voteRepository;
-
-    public VoteService(VoteRepository voteRepository) {
-        this.voteRepository = voteRepository;
+    @Transactional
+    public Vote vote(String reportId, CurrentUser user) {
+        if (reports.getReport(reportId).closed()) {
+            throw ApiException.conflict("Ce signalement est clos : le vote n'est plus possible.");
+        }
+        if (votes.existsByReportIdAndCitizenId(reportId, user.id())) {
+            throw alreadyVoted();
+        }
+        Vote saved;
+        try {
+            saved = votes.saveAndFlush(new Vote(reportId, user.id()));
+        } catch (DataIntegrityViolationException e) {
+            // Double clic : les deux requêtes ont passé le test ci-dessus, la contrainte UNIQUE tranche
+            throw alreadyVoted();
+        }
+        long total = votes.countByReportId(reportId);
+        if (total >= properties.getPriorityThreshold() && boosts.insertIfAbsent(reportId, total) == 1) {
+            log.info("Signalement {} : {} votes, priorité à relever", reportId, total);
+        }
+        return saved;
     }
 
     @Transactional
-    public Vote addVote(Long reportId, Long citizenId) {
-
-        if (reportId == null || citizenId == null) {
-            throw new IllegalArgumentException(
-                    "Report ID and citizen ID are required."
-            );
-        }
-
-        if (voteRepository.existsByReportIdAndCitizenId(
-                reportId, citizenId)) {
-            throw new DuplicateVoteException(
-                    "This citizen has already voted for this report."
-            );
-        }
-
-        Vote vote = new Vote();
-        vote.setReportId(reportId);
-        vote.setCitizenId(citizenId);
-
-        Vote savedVote = voteRepository.save(vote);
-
-        long totalVotes = voteRepository.countByReportId(reportId);
-
-        if (totalVotes == PRIORITY_THRESHOLD) {
-            System.out.println(
-                    "Report " + reportId +
-                            " has reached 10 votes and should be prioritized."
-            );
-        }
-
-        return savedVote;
+    public void withdraw(String reportId, CurrentUser user) {
+        Vote vote = votes.findByReportIdAndCitizenId(reportId, user.id())
+                .orElseThrow(() -> ApiException.notFound("Vous n'avez pas voté pour ce signalement."));
+        votes.delete(vote);
     }
 
-    public long countVotes(Long reportId) {
-        return voteRepository.countByReportId(reportId);
+    @Transactional(readOnly = true)
+    public List<Vote> findByReport(String reportId) {
+        return votes.findByReportIdOrderByCreatedAtDesc(reportId);
     }
 
-    public List<Vote> getVotesByReport(Long reportId) {
-        return voteRepository.findByReportId(reportId);
+    private static ApiException alreadyVoted() {
+        return ApiException.conflict("Vous avez déjà voté pour ce signalement.");
     }
 }

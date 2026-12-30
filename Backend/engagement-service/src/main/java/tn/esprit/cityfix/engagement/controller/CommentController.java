@@ -1,62 +1,69 @@
-
 package tn.esprit.cityfix.engagement.controller;
 
-import tn.esprit.cityfix.engagement.entity.Comment;
-import tn.esprit.cityfix.engagement.service.CommentService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.cityfix.engagement.config.CurrentUser;
+import tn.esprit.cityfix.engagement.dto.CommentDtos;
+import tn.esprit.cityfix.engagement.service.CommentService;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/comments")
+@RequiredArgsConstructor
+@Tag(name = "Commentaires", description = "Seul l'auteur modifie ; l'auteur ou un ADMIN supprime")
 public class CommentController {
 
-    private final CommentService commentService;
+    private final CommentService comments;
 
-    public CommentController(CommentService commentService) {
-        this.commentService = commentService;
-    }
-
-    // Request body for creating a comment
-    public record CommentRequest(
-            Long reportId,
-            Long citizenId,
-            String content
-    ) {}
-
-    // Add a comment
+    @Operation(summary = "Commenter un signalement")
+    @ApiErrors.Create
     @PostMapping
-    public ResponseEntity<Comment> addComment(
-            @RequestBody CommentRequest request) {
-
-        Comment comment = commentService.addComment(
-                request.reportId(),
-                request.citizenId(),
-                request.content()
-        );
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(comment);
+    @ResponseStatus(HttpStatus.CREATED)
+    public CommentDtos.Response add(@Valid @RequestBody CommentDtos.Request request, CurrentUser user) {
+        return CommentDtos.Response.from(comments.add(request.reportId(), request.content(), user));
     }
 
-    // Get comments for a report
+    @Operation(summary = "Commentaires d'un signalement", description = "Du plus récent au plus ancien.")
+    @ApiErrors.Read
     @GetMapping("/reports/{reportId}")
-    public ResponseEntity<List<Comment>> getCommentsByReport(
-            @PathVariable Long reportId) {
-
-        return ResponseEntity.ok(
-                commentService.getCommentsByReport(reportId)
-        );
+    public List<CommentDtos.Response> byReport(@PathVariable String reportId) {
+        return comments.findByReport(reportId).stream().map(CommentDtos.Response::from).toList();
     }
 
-    // Get comments written by a citizen
-    @GetMapping("/citizens/{citizenId}")
-    public ResponseEntity<List<Comment>> getCommentsByCitizen(
-            @PathVariable Long citizenId) {
+    @Operation(summary = "Mes commentaires")
+    @ApiErrors.Read
+    @GetMapping("/me")
+    public List<CommentDtos.Response> mine(CurrentUser user) {
+        return comments.findMine(user).stream().map(CommentDtos.Response::from).toList();
+    }
 
-        return ResponseEntity.ok(
-                commentService.getCommentsByCitizen(citizenId)
-        );
+    @Operation(summary = "Détail d'un commentaire")
+    @ApiErrors.Read
+    @ApiErrors.NotFound
+    @GetMapping("/{id}")
+    public CommentDtos.Response get(@PathVariable Long id) {
+        return CommentDtos.Response.from(comments.get(id));
+    }
+
+    @Operation(summary = "Modifier mon commentaire")
+    @ApiErrors.Update
+    @PutMapping("/{id}")
+    public CommentDtos.Response edit(@PathVariable Long id, @Valid @RequestBody CommentDtos.Update request,
+                                     CurrentUser user) {
+        return CommentDtos.Response.from(comments.edit(id, request.content(), user));
+    }
+
+    @Operation(summary = "Supprimer un commentaire", description = "L'auteur, ou un ADMIN (modération).")
+    @ApiErrors.Delete
+    @ApiErrors.Forbidden
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, CurrentUser user) {
+        comments.delete(id, user);
     }
 }

@@ -21,10 +21,41 @@ spring:
     host: ${RABBIT_HOST:localhost}
     username: ${RABBIT_USER:cityfix}
     password: ${RABBIT_PASS:cityfix}
+    listener:
+      simple:
+        # après 3 essais, un message en échec part dans la dead-letter queue au lieu de boucler
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
   cloud:
     openfeign:
+      # chaque client OpenFeign est entouré d'un circuit breaker Resilience4j
       circuitbreaker:
         enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
+# Après 50 % d'échecs, le circuit s'ouvre 10 s : réponse 503 immédiate sans attendre le service en panne.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+        # un signalement inexistant (404) n'est pas une panne : il ne doit pas ouvrir le circuit
+        ignore-exceptions:
+          - feign.FeignException.NotFound
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 4s
 
 eureka:
   client:
@@ -48,7 +79,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus,metrics
+        include: health,info,prometheus,metrics,circuitbreakers,refresh
+  endpoint:
+    health:
+      show-details: always
   metrics:
     tags:
       application: ${spring.application.name}
@@ -56,3 +90,9 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+cityfix:
+  messaging:
+    exchange: cityfix.events
+    dead-letter-exchange: cityfix.dlx
+    queue: engagement-service.events

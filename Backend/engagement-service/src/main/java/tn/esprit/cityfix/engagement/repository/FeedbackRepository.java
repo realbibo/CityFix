@@ -1,23 +1,31 @@
-
 package tn.esprit.cityfix.engagement.repository;
 
-import tn.esprit.cityfix.engagement.entity.Feedback;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import tn.esprit.cityfix.engagement.entity.Feedback;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
 
-    Optional<Feedback> findByInterventionIdAndCitizenId(
-            Long interventionId,
-            Long citizenId
-    );
+    /** Agrégat calculé par la base : inutile de charger toutes les notes en mémoire. */
+    interface Stats {
+        long getCount();
 
-    List<Feedback> findByInterventionId(Long interventionId);
+        Double getAverage();
+    }
 
-    boolean existsByInterventionIdAndCitizenId(
-            Long interventionId,
-            Long citizenId
-    );
+    boolean existsByReportIdAndCitizenId(String reportId, String citizenId);
+
+    List<Feedback> findByReportIdOrderByCreatedAtDesc(String reportId);
+
+    @Query("select count(f) as count, avg(f.rating) as average from Feedback f where f.reportId = :reportId")
+    Stats statsByReport(@Param("reportId") String reportId);
+
+    @Query("select count(f) as count, avg(f.rating) as average from Feedback f where f.departmentCode = :dept")
+    Stats statsByDepartment(@Param("dept") String dept);
+
+    @Query("select count(f) as count, avg(f.rating) as average from Feedback f")
+    Stats statsOverall();
 }

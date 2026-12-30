@@ -1,83 +1,93 @@
-
 package tn.esprit.cityfix.engagement.service;
 
-import tn.esprit.cityfix.engagement.entity.Feedback;
-import tn.esprit.cityfix.engagement.exception.DuplicateVoteException;
-import tn.esprit.cityfix.engagement.repository.FeedbackRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.cityfix.engagement.client.ReportClient;
+import tn.esprit.cityfix.engagement.client.ReportDto;
+import tn.esprit.cityfix.engagement.config.CurrentUser;
+import tn.esprit.cityfix.engagement.dto.FeedbackDtos;
+import tn.esprit.cityfix.engagement.entity.CompletedIntervention;
+import tn.esprit.cityfix.engagement.entity.Feedback;
+import tn.esprit.cityfix.engagement.exception.ApiException;
+import tn.esprit.cityfix.engagement.repository.CompletedInterventionRepository;
+import tn.esprit.cityfix.engagement.repository.FeedbackRepository;
 
 import java.util.List;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class FeedbackService {
 
-    private final FeedbackRepository feedbackRepository;
+    private final FeedbackRepository feedbacks;
+    private final CompletedInterventionRepository completed;
+    private final ReportClient reports;
 
-    public FeedbackService(FeedbackRepository feedbackRepository) {
-        this.feedbackRepository = feedbackRepository;
+    /** Réaction à InterventionCompleted (RabbitMQ) : la notation est ouverte pour ce signalement. */
+    @Transactional
+    public void openRating(String reportId, String interventionId) {
+        completed.save(new CompletedIntervention(reportId, interventionId));
+        log.info("Notation ouverte pour le signalement {} (intervention {})", reportId, interventionId);
     }
 
     @Transactional
-    public Feedback addFeedback(
-            Long interventionId,
-            Long citizenId,
-            Integer rating,
-            String comment,
-            boolean interventionCompleted) {
-
-        if (interventionId == null || citizenId == null) {
-            throw new IllegalArgumentException(
-                    "Intervention ID and citizen ID are required."
-            );
+    public Feedback add(FeedbackDtos.Request request, CurrentUser user) {
+        String reportId = request.reportId();
+        ReportDto report = reports.getReport(reportId);
+        CompletedIntervention intervention = completed.findById(reportId).orElse(null);
+        // L'événement peut arriver un peu après le changement de statut : l'un des deux suffit
+        if (intervention == null && !report.resolved()) {
+            throw ApiException.unprocessable("L'intervention n'est pas terminée : la note n'est pas encore possible.");
         }
-
-        if (rating == null || rating < 1 || rating > 5) {
-            throw new IllegalArgumentException(
-                    "Rating must be between 1 and 5."
-            );
+        if (feedbacks.existsByReportIdAndCitizenId(reportId, user.id())) {
+            throw alreadyRated();
         }
-
-        if (!interventionCompleted) {
-            throw new IllegalStateException(
-                    "Feedback can only be submitted after intervention completion."
-            );
+        try {
+            return feedbacks.saveAndFlush(new Feedback(reportId,
+                    intervention == null ? null : intervention.getInterventionId(),
+                    user.id(), report.departmentCode(), request.rating(), request.comment()));
+        } catch (DataIntegrityViolationException e) {
+            throw alreadyRated();
         }
-
-        if (feedbackRepository.existsByInterventionIdAndCitizenId(
-                interventionId, citizenId)) {
-            throw new DuplicateVoteException(
-                    "This citizen has already submitted feedback for this intervention."
-            );
-        }
-
-        Feedback feedback = new Feedback();
-        feedback.setInterventionId(interventionId);
-        feedback.setCitizenId(citizenId);
-        feedback.setRating(rating);
-        feedback.setComment(
-                comment == null || comment.isBlank() ? null : comment.trim()
-        );
-
-        return feedbackRepository.save(feedback);
     }
 
-    public List<Feedback> getFeedbackByIntervention(Long interventionId) {
-        return feedbackRepository.findByInterventionId(interventionId);
+    @Transactional(readOnly = true)
+    public Feedback get(Long id) {
+        return feedbacks.findById(id).orElseThrow(() -> ApiException.notFound("Note introuvable : " + id));
     }
 
-    public double getAverageRating(Long interventionId) {
+    @Transactional(readOnly = true)
+    public List<Feedback> findByReport(String reportId) {
+        return feedbacks.findByReportIdOrderByCreatedAtDesc(reportId);
+    }
 
-        List<Feedback> feedbacks =
-                feedbackRepository.findByInterventionId(interventionId);
+    /** @param dept code du département, ou null pour toute la ville */
+    @Transactional(readOnly = true)
+    public FeedbackDtos.Stats stats(String dept) {
+        return dept == null || dept.isBlank()
+                ? FeedbackDtos.Stats.of(null, feedbacks.statsOverall())
+                : FeedbackDtos.Stats.of(dept, feedbacks.statsByDepartment(dept));
+    }
 
-        if (feedbacks.isEmpty()) {
-            return 0.0;
-        }
+    @Transactional
+    public Feedback edit(Long id, FeedbackDtos.Update request, CurrentUser user) {
+        Feedback feedback = get(id);
+        user.requireOwner(feedback.getCitizenId());
+        feedback.edit(request.rating(), request.comment());
+        return feedback;
+    }
 
-        return feedbacks.stream()
-                .mapToInt(Feedback::getRating)
-                .average()
-                .orElse(0.0);
+    @Transactional
+    public void delete(Long id, CurrentUser user) {
+        Feedback feedback = get(id);
+        user.requireOwnerOrAdmin(feedback.getCitizenId());
+        feedbacks.delete(feedback);
+    }
+
+    private static ApiException alreadyRated() {
+        return ApiException.conflict("Vous avez déjà noté ce signalement.");
     }
 }

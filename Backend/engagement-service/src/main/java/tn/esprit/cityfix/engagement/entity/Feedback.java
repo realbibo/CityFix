@@ -1,90 +1,70 @@
-
 package tn.esprit.cityfix.engagement.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
+/** Note de satisfaction (1 à 5) donnée une fois l'intervention terminée. */
 @Entity
-@Table(
-        name = "feedbacks",
-        uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_feedback_intervention_citizen",
-                        columnNames = {"intervention_id", "citizen_id"}
-                )
-        }
-)
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(name = "feedbacks", uniqueConstraints = @UniqueConstraint(
+        name = "uk_feedback_report_citizen", columnNames = {"report_id", "citizen_id"}))
 public class Feedback {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "intervention_id", nullable = false)
-    private Long interventionId;
+    @Column(name = "report_id", nullable = false)
+    private String reportId;
+
+    /** Connu si InterventionCompleted a été reçu ; null si le signalement a été résolu sans cet événement. */
+    @Column(name = "intervention_id")
+    private String interventionId;
 
     @Column(name = "citizen_id", nullable = false)
-    private Long citizenId;
+    private String citizenId;
 
-    @Min(1)
-    @Max(5)
+    /** Copié du signalement : permet les statistiques par département sans appeler un autre service. */
+    private String departmentCode;
+
     @Column(nullable = false)
-    private Integer rating;
+    private int rating;
 
     @Column(length = 2000)
     private String comment;
 
     @Column(nullable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
-    public Feedback() {
+    private Instant updatedAt;
+
+    public Feedback(String reportId, String interventionId, String citizenId, String departmentCode,
+                    int rating, String comment) {
+        this.reportId = reportId;
+        this.interventionId = interventionId;
+        this.citizenId = citizenId;
+        this.departmentCode = departmentCode;
+        this.rating = rating;
+        this.comment = clean(comment);
+    }
+
+    public void edit(int newRating, String newComment) {
+        rating = newRating;
+        comment = clean(newComment);
+        updatedAt = Instant.now();
+    }
+
+    private static String clean(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
     }
 
     @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public Long getInterventionId() {
-        return interventionId;
-    }
-
-    public void setInterventionId(Long interventionId) {
-        this.interventionId = interventionId;
-    }
-
-    public Long getCitizenId() {
-        return citizenId;
-    }
-
-    public void setCitizenId(Long citizenId) {
-        this.citizenId = citizenId;
-    }
-
-    public Integer getRating() {
-        return rating;
-    }
-
-    public void setRating(Integer rating) {
-        this.rating = rating;
-    }
-
-    public String getComment() {
-        return comment;
-    }
-
-    public void setComment(String comment) {
-        this.comment = comment;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
+    void onCreate() {
+        createdAt = Instant.now();
     }
 }

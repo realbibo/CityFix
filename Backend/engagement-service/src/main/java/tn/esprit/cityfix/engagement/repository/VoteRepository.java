@@ -1,16 +1,18 @@
-
 package tn.esprit.cityfix.engagement.repository;
 
-import tn.esprit.cityfix.engagement.entity.Vote;
 import org.springframework.data.jpa.repository.JpaRepository;
+import tn.esprit.cityfix.engagement.entity.Vote;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface VoteRepository extends JpaRepository<Vote, Long> {
 
-    boolean existsByReportIdAndCitizenId(Long reportId, Long citizenId);
+    boolean existsByReportIdAndCitizenId(String reportId, String citizenId);
 
-    List<Vote> findByReportId(Long reportId);
+    Optional<Vote> findByReportIdAndCitizenId(String reportId, String citizenId);
 
-    long countByReportId(Long reportId);
+    List<Vote> findByReportIdOrderByCreatedAtDesc(String reportId);
+
+    long countByReportId(String reportId);
 }

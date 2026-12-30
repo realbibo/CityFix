@@ -3,3 +3,16 @@ info:
   app:
     name: engagement-service
     project: CityFix
+
+cityfix:
+  engagement:
+    # Votes nécessaires pour relever la priorité d'un signalement.
+    # Rechargé sans redémarrage : POST /actuator/refresh sur engagement-service
+    priority-threshold: 10
+    welcome-message: "Bienvenue sur Engagement citoyen (configuration servie par le Config Server)"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,circuitbreakers,refresh

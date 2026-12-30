@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.info.Info;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Microservice Engagement citoyen (PostgreSQL).
@@ -12,7 +13,10 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  */
 @SpringBootApplication
 @EnableFeignClients
-@OpenAPIDefinition(info = @Info(title = "CityFix · Service Engagement citoyen", version = "0.0.1"))
+@EnableScheduling
+@OpenAPIDefinition(info = @Info(title = "CityFix · Service Engagement citoyen", version = "2.0.0",
+        description = "Votes, commentaires et notes de satisfaction. Vérifie le signalement en synchrone (OpenFeign), "
+                + "publie PriorityBoosted et consomme InterventionCompleted (RabbitMQ)."))
 public class EngagementServiceApplication {
 
     public static void main(String[] args) {

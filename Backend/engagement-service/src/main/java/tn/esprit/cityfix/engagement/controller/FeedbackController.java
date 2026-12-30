@@ -1,66 +1,75 @@
-
 package tn.esprit.cityfix.engagement.controller;
 
-import tn.esprit.cityfix.engagement.entity.Feedback;
-import tn.esprit.cityfix.engagement.service.FeedbackService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.cityfix.engagement.config.CurrentUser;
+import tn.esprit.cityfix.engagement.dto.FeedbackDtos;
+import tn.esprit.cityfix.engagement.service.FeedbackService;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/feedback")
+@RequestMapping("/api/feedbacks")
+@RequiredArgsConstructor
+@Tag(name = "Notes de satisfaction", description = "Une note par citoyen, une fois l'intervention terminée")
 public class FeedbackController {
 
-    private final FeedbackService feedbackService;
+    private final FeedbackService feedbacks;
 
-    public FeedbackController(FeedbackService feedbackService) {
-        this.feedbackService = feedbackService;
-    }
-
-    // Request body for submitting feedback
-    public record FeedbackRequest(
-            Long interventionId,
-            Long citizenId,
-            Integer rating,
-            String comment,
-            boolean interventionCompleted
-    ) {}
-
-    // Submit feedback
+    @Operation(summary = "Noter la réparation",
+            description = "Possible après réception d'InterventionCompleted (RabbitMQ) ou si le signalement est RESOLVED.")
+    @ApiErrors.Create
+    @ApiErrors.Conflict
+    @ApiErrors.Unprocessable
     @PostMapping
-    public ResponseEntity<Feedback> addFeedback(
-            @RequestBody FeedbackRequest request) {
-
-        Feedback feedback = feedbackService.addFeedback(
-                request.interventionId(),
-                request.citizenId(),
-                request.rating(),
-                request.comment(),
-                request.interventionCompleted()
-        );
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(feedback);
+    @ResponseStatus(HttpStatus.CREATED)
+    public FeedbackDtos.Response add(@Valid @RequestBody FeedbackDtos.Request request, CurrentUser user) {
+        return FeedbackDtos.Response.from(feedbacks.add(request, user));
     }
 
-    // Get feedback for an intervention
-    @GetMapping("/interventions/{interventionId}")
-    public ResponseEntity<List<Feedback>> getFeedbackByIntervention(
-            @PathVariable Long interventionId) {
-
-        return ResponseEntity.ok(
-                feedbackService.getFeedbackByIntervention(interventionId)
-        );
+    @Operation(summary = "Notes d'un signalement")
+    @ApiErrors.Read
+    @GetMapping("/reports/{reportId}")
+    public List<FeedbackDtos.Response> byReport(@PathVariable String reportId) {
+        return feedbacks.findByReport(reportId).stream().map(FeedbackDtos.Response::from).toList();
     }
 
-    // Get average rating for an intervention
-    @GetMapping("/interventions/{interventionId}/average")
-    public ResponseEntity<Double> getAverageRating(
-            @PathVariable Long interventionId) {
+    @Operation(summary = "Satisfaction moyenne", description = "Par département, ou toute la ville sans paramètre.")
+    @ApiErrors.Read
+    @GetMapping("/stats")
+    public FeedbackDtos.Stats stats(
+            @Parameter(description = "Code du département", example = "LIGHTING")
+            @RequestParam(required = false) String dept) {
+        return feedbacks.stats(dept);
+    }
 
-        return ResponseEntity.ok(
-                feedbackService.getAverageRating(interventionId)
-        );
+    @Operation(summary = "Détail d'une note")
+    @ApiErrors.Read
+    @ApiErrors.NotFound
+    @GetMapping("/{id}")
+    public FeedbackDtos.Response get(@PathVariable Long id) {
+        return FeedbackDtos.Response.from(feedbacks.get(id));
+    }
+
+    @Operation(summary = "Modifier ma note")
+    @ApiErrors.Update
+    @PutMapping("/{id}")
+    public FeedbackDtos.Response edit(@PathVariable Long id, @Valid @RequestBody FeedbackDtos.Update request,
+                                      CurrentUser user) {
+        return FeedbackDtos.Response.from(feedbacks.edit(id, request, user));
+    }
+
+    @Operation(summary = "Supprimer une note", description = "L'auteur, ou un ADMIN.")
+    @ApiErrors.Delete
+    @ApiErrors.Forbidden
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, CurrentUser user) {
+        feedbacks.delete(id, user);
     }
 }
