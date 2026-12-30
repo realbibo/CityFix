@@ -10,6 +10,10 @@ services:
       MYSQL_DATABASE: cityfix_departments
     ports: ["3306:3306"]
     volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      # 127.0.0.1 (TCP) : pendant l'initialisation, MySQL ne répond que sur sa socket
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      <<: &health { interval: 5s, timeout: 5s, retries: 30, start_period: 10s }
 
   postgres:
     image: postgres:16
@@ -20,11 +24,17 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      <<: *health
 
   mongo:
     image: mongo:7
     ports: ["27017:27017"]
     volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      <<: *health
 
   rabbitmq:
     image: rabbitmq:3.13-management
@@ -33,6 +43,10 @@ services:
       # exchange cityfix.events, une file par service, file de lettres mortes (voir docker/rabbitmq/README.md)
       - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
       - ./docker/rabbitmq/20-cityfix.conf:/etc/rabbitmq/conf.d/20-cityfix.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      <<: *health
+      timeout: 15s
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
@@ -99,6 +113,9 @@ services:
     profiles: [apps]
     build: ./Backend/eureka-server
     ports: ["8761:8761"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+      <<: *health
 
   config-server:
     profiles: [apps]
@@ -106,7 +123,15 @@ services:
     ports: ["8888:8888"]
     environment:
       EUREKA_URL: http://eureka-server:8761/eureka
-    depends_on: [eureka-server]
+      # dossier monté : modifier un fichier puis POST /actuator/refresh suffit, sans reconstruire l'image
+      SPRING_CLOUD_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS: file:/config
+    volumes:
+      - ./Backend/config-server/src/main/resources/config:/config:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
+      <<: *health
+    depends_on:
+      eureka-server: { condition: service_healthy }
 
   api-gateway:
     profiles: [apps]
@@ -124,7 +149,9 @@ services:
       # tokens émis pour localhost:8180 ; clés lues dans le réseau Docker
       KEYCLOAK_ISSUER: http://localhost:8180/realms/cityfix
       KEYCLOAK_JWKS: http://keycloak:8080/realms/cityfix/protocol/openid-connect/certs
-    depends_on: [config-server]
+    depends_on:
+      config-server: { condition: service_healthy }
+      keycloak: { condition: service_started }
 
   report-service:
     profiles: [apps]
@@ -134,13 +161,19 @@ services:
       <<: *svc-env
       MONGO_URI: mongodb://mongo:27017/cityfix_reports
       EUREKA_INSTANCE_HOSTNAME: report-service
-    depends_on: [config-server, mongo, rabbitmq]
+    depends_on:
+      config-server: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   department-service:
     profiles: [apps]
     build: ./Backend/department-service
     environment: *svc-env
-    depends_on: [config-server, mysql, rabbitmq]
+    depends_on:
+      config-server: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   intervention-service:
     profiles: [apps]
@@ -148,7 +181,10 @@ services:
     environment:
       <<: *svc-env
       PG_URL: jdbc:postgresql://postgres:5432/cityfix_interventions
-    depends_on: [config-server, postgres, rabbitmq]
+    depends_on:
+      config-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   engagement-service:
     profiles: [apps]
@@ -156,7 +192,10 @@ services:
     environment:
       <<: *svc-env
       PG_URL: jdbc:postgresql://postgres:5432/cityfix_engagement
-    depends_on: [config-server, postgres, rabbitmq]
+    depends_on:
+      config-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   ai-classification-service:
     # profil "ai" : lancé seul (Eureka tourne alors sur le PC hôte) ; profil "apps" : avec tout le reste
@@ -169,7 +208,9 @@ services:
       EUREKA_INSTANCE_HOSTNAME: ${AI_PUBLIC_HOST:-localhost}
       RABBIT_HOST: rabbitmq
       MONGO_URI: mongodb://mongo:27017/cityfix_ai
-    depends_on: [mongo, rabbitmq]
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
   sla-service:
     profiles: [apps]
@@ -177,7 +218,17 @@ services:
     environment:
       <<: *svc-env
       PG_URL: jdbc:postgresql://postgres:5432/cityfix_sla
-    depends_on: [config-server, postgres, rabbitmq]
+    depends_on:
+      config-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  # ---------- front-end (après "npm run build" dans Frontend/cityfix-web) ----------
+  cityfix-web:
+    profiles: [apps]
+    build: ./Frontend/cityfix-web
+    ports: ["4200:80"]                    # http://localhost:4200
+    depends_on: [api-gateway, keycloak]
 
 volumes:
   grafana-data:

@@ -59,4 +59,7 @@ services:
       MYSQL_PASSWORD: root
       EVENTS_ENABLED: "true"
       MAIL_ENABLED: "true"
-    depends_on: !override [config-server, mysql, rabbitmq]
+    depends_on: !override
+      config-server: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
